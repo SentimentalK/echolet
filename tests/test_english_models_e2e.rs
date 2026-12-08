@@ -227,6 +227,7 @@ fn run_e2e() -> Result<(), String> {
     if ids
         != [
             "echolet-xasr-zh-en-480ms-689ff18c584d29910da37b6fe904db0c1489c9d1",
+            "echolet-xasr-zh-en-960ms-689ff18c584d29910da37b6fe904db0c1489c9d1",
             KROKO_ID,
             NEMOTRON_ID,
             PARAKEET_ID,

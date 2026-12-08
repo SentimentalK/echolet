@@ -1,0 +1,18 @@
+{
+  "id": "echolet-xasr-zh-en-960ms-689ff18c584d29910da37b6fe904db0c1489c9d1",
+  "display_name": "Chinese + English (X-ASR / 960ms)",
+  "version": "2026",
+  "languages": ["zh", "en"],
+  "family": "online-transducer",
+  "encoder": "encoder-960ms.onnx",
+  "decoder": "decoder-960ms.onnx",
+  "joiner": "joiner-960ms.onnx",
+  "tokens": "tokens.txt",
+  "model_type": "zipformer2",
+  "sample_rate": 16000,
+  "feature_dim": 80,
+  "num_threads": 1,
+  "provider": "cpu",
+  "decoding_method": "greedy_search",
+  "max_active_paths": 4
+}

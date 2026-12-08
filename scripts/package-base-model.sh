@@ -6,7 +6,8 @@ set -euo pipefail
 # NOTE: This script does NOT modify Git repository files automatically.
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BASE_MODEL_DEF="${REPO_ROOT}/models/base-model.json"
+BASE_MODEL_DEF="${BASE_MODEL_DEF:-${REPO_ROOT}/models/base-model.json}"
+LOCAL_CACHE_DIR="${MODEL_LOCAL_CACHE:-${REPO_ROOT}/.local-runtime/models/bilingual-zh-en}"
 
 if [[ ! -f "${BASE_MODEL_DEF}" ]]; then
     echo "[Error] Base model definition not found at: ${BASE_MODEL_DEF}" >&2
@@ -45,7 +46,7 @@ for key in ${KEYS}; do
     UPSTREAM_PATH=$(jq -r ".files[\"${key}\"].upstream_path" "${BASE_MODEL_DEF}")
     EXPECTED_SHA=$(jq -r ".files[\"${key}\"].sha256" "${BASE_MODEL_DEF}")
     TARGET="${STAGE_DIR}/${FILE_NAME}"
-    LOCAL_CANDIDATE="${REPO_ROOT}/.local-runtime/models/bilingual-zh-en/${FILE_NAME}"
+    LOCAL_CANDIDATE="${LOCAL_CACHE_DIR}/${FILE_NAME}"
 
     if [[ -f "${LOCAL_CANDIDATE}" ]]; then
         CALC_SHA=$(sha256sum "${LOCAL_CANDIDATE}" | awk '{print $1}')
@@ -63,8 +64,14 @@ for key in ${KEYS}; do
 done
 
 # 2. Add metadata & licenses
-cp "${REPO_ROOT}/model.json" "${STAGE_DIR}/model.json"
-cp "${REPO_ROOT}/licenses/model-LICENSE" "${STAGE_DIR}/LICENSE"
+INSTALL_MANIFEST=$(jq -r '.install_manifest // empty' "${BASE_MODEL_DEF}")
+if [[ -n "${INSTALL_MANIFEST}" ]]; then
+    cp "${REPO_ROOT}/${INSTALL_MANIFEST}" "${STAGE_DIR}/model.json"
+else
+    cp "${REPO_ROOT}/model.json" "${STAGE_DIR}/model.json"
+fi
+LICENSE_FILE=$(jq -r '.license_file // "licenses/model-LICENSE"' "${BASE_MODEL_DEF}")
+cp "${REPO_ROOT}/${LICENSE_FILE}" "${STAGE_DIR}/LICENSE"
 cp "${BASE_MODEL_DEF}" "${STAGE_DIR}/UPSTREAM.json"
 
 # 3. Normalize directory and file permissions
@@ -84,7 +91,7 @@ echo " Output Archive: ${OUTPUT_ARCHIVE}"
 echo " Archive SHA256: ${ARCHIVE_SHA256}"
 echo "============================================================"
 echo ""
-echo "Candidate models/base-model.lock.json snippet:"
+echo "Candidate lock snippet:"
 cat << EOF
 {
   "schema_version": 1,
@@ -96,10 +103,10 @@ cat << EOF
   "upstream_repository": "${UPSTREAM_REPO}",
   "upstream_revision": "${UPSTREAM_REV}",
   "files": {
-    "encoder": "encoder-480ms.onnx",
-    "decoder": "decoder-480ms.onnx",
-    "joiner": "joiner-480ms.onnx",
-    "tokens": "tokens.txt"
+    "encoder": "$(jq -r '.files.encoder.name' "${BASE_MODEL_DEF}")",
+    "decoder": "$(jq -r '.files.decoder.name' "${BASE_MODEL_DEF}")",
+    "joiner": "$(jq -r '.files.joiner.name' "${BASE_MODEL_DEF}")",
+    "tokens": "$(jq -r '.files.tokens.name' "${BASE_MODEL_DEF}")"
   }
 }
 EOF

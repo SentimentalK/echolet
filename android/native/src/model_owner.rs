@@ -545,7 +545,7 @@ mod tests {
     fn test_canonical_catalog_groups_and_verification() {
         let owner = AndroidModelOwner::empty();
         let registry = owner.registry();
-        assert_eq!(registry.models.len(), 4, "Registry must contain exactly 4 models");
+        assert_eq!(registry.models.len(), 5, "Registry must contain exactly 5 models");
 
         let default_entry = registry.get_model(&registry.default_model_id).unwrap();
         assert_eq!(
