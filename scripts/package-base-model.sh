@@ -91,7 +91,7 @@ echo " Output Archive: ${OUTPUT_ARCHIVE}"
 echo " Archive SHA256: ${ARCHIVE_SHA256}"
 echo "============================================================"
 echo ""
-echo "Candidate models/base-model.lock.json snippet:"
+echo "Candidate lock snippet:"
 cat << EOF
 {
   "schema_version": 1,
