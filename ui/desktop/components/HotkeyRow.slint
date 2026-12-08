@@ -1,0 +1,156 @@
+export struct SlintHotkeyData {
+    action: string,
+    title: string,
+    spec: string,
+    error: string,
+}
+
+export component HotkeyRow inherits Rectangle {
+    in property <SlintHotkeyData> data;
+    in property <bool> recording: false;
+    in property <bool> awaiting_digit: false;
+    in property <int> digit: -1;
+    callback record_clicked();
+    callback digit_chosen(string);
+    callback cancel_clicked();
+
+    height: root.data.error != "" ? 56px : 46px;
+    background: transparent;
+
+    VerticalLayout {
+        spacing: 2px;
+
+        HorizontalLayout {
+            height: 30px;
+            spacing: 8px;
+            alignment: space-between;
+
+            Text {
+                text: root.data.title;
+                color: #09090b;
+                font-size: 12px;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            HorizontalLayout {
+                spacing: 4px;
+                alignment: end;
+
+                if root.awaiting_digit: HorizontalLayout {
+                    spacing: 4px;
+
+                    Rectangle {
+                        width: 64px;
+                        height: 24px;
+                        border-radius: 6px;
+                        background: digit_touch.pressed ? #e4e4e7 : (digit_touch.has-hover ? #fafafa : #ffffff);
+                        border-width: 1px;
+                        border-color: #e4e4e7;
+
+                        Text {
+                            text: "Top row \{root.digit}";
+                            color: #3f3f46;
+                            font-size: 10px;
+                            font-family: "Menlo";
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        digit_touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.digit_chosen("digit");
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 64px;
+                        height: 24px;
+                        border-radius: 6px;
+                        background: numpad_touch.pressed ? #e4e4e7 : (numpad_touch.has-hover ? #fafafa : #ffffff);
+                        border-width: 1px;
+                        border-color: #e4e4e7;
+
+                        Text {
+                            text: "Numpad \{root.digit}";
+                            color: #3f3f46;
+                            font-size: 10px;
+                            font-family: "Menlo";
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        numpad_touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.digit_chosen("numpad");
+                            }
+                        }
+                    }
+                }
+
+                if !root.awaiting_digit: Rectangle {
+                    width: 132px;
+                    height: 24px;
+                    border-radius: 6px;
+                    background: key_touch.pressed ? #f4f4f5 : (key_touch.has-hover ? #fafafa : #ffffff);
+                    border-width: 1px;
+                    border-color: root.recording ? #18181b : #e4e4e7;
+
+                    Text {
+                        text: root.recording ? "Press keys…" : root.data.spec;
+                        color: root.recording ? #a1a1aa : #3f3f46;
+                        font-size: 10px;
+                        font-family: "Menlo";
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    key_touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.record_clicked();
+                        }
+                    }
+                }
+
+                if root.recording: Rectangle {
+                    width: 24px;
+                    height: 24px;
+                    border-radius: 6px;
+                    background: #ffffff;
+                    border-width: 1px;
+                    border-color: #e4e4e7;
+
+                    Text {
+                        text: "Esc";
+                        color: #71717a;
+                        font-size: 9px;
+                        font-family: "Menlo";
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    esc_touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.cancel_clicked();
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.data.error != "": Text {
+            text: root.data.error;
+            color: #dc2626;
+            font-size: 10px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}

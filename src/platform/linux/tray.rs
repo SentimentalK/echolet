@@ -109,9 +109,38 @@ impl Tray for LinuxTray {
             );
         }
 
+        // 4. Buffer actions
+        {
+            let tx = self.action_tx.clone();
+            menu_items.push(
+                StandardItem {
+                    label: "Flush Buffer".into(),
+                    activate: Box::new(move |_| {
+                        dispatch_surface_action(&tx, SurfaceAction::FlushBuffer);
+                    }),
+                    ..Default::default()
+                }
+                .into(),
+            );
+        }
+
+        {
+            let tx = self.action_tx.clone();
+            menu_items.push(
+                StandardItem {
+                    label: "Toggle Background Buffer".into(),
+                    activate: Box::new(move |_| {
+                        dispatch_surface_action(&tx, SurfaceAction::ToggleBuffer);
+                    }),
+                    ..Default::default()
+                }
+                .into(),
+            );
+        }
+
         menu_items.push(MenuItem::Separator);
 
-        // 4. Quit
+        // 5. Quit
         {
             let tx = self.action_tx.clone();
             menu_items.push(
@@ -398,6 +427,8 @@ mod tests {
                 "Open Echolet",
                 "Start Listening (F10)",
                 "Open History Folder",
+                "Flush Buffer",
+                "Toggle Background Buffer",
                 "Quit"
             ]
         );
@@ -433,15 +464,37 @@ mod tests {
             panic!("expected standard item at index 3");
         }
 
-        // Quit
+        // Flush buffer
+        if let MenuItem::Standard(s) = &items[4] {
+            (s.activate)(&mut tray);
+            match rx.try_recv().expect("action emitted") {
+                AppAction::FlushBuffer => {}
+                other => panic!("expected FlushBuffer, got {:?}", other),
+            }
+        } else {
+            panic!("expected standard item at index 4");
+        }
+
+        // Toggle background buffer
         if let MenuItem::Standard(s) = &items[5] {
+            (s.activate)(&mut tray);
+            match rx.try_recv().expect("action emitted") {
+                AppAction::ToggleBuffer => {}
+                other => panic!("expected ToggleBuffer, got {:?}", other),
+            }
+        } else {
+            panic!("expected standard item at index 5");
+        }
+
+        // Quit
+        if let MenuItem::Standard(s) = &items[7] {
             (s.activate)(&mut tray);
             match rx.try_recv().expect("action emitted") {
                 AppAction::Quit => {}
                 other => panic!("expected Quit, got {:?}", other),
             }
         } else {
-            panic!("expected standard item at index 5");
+            panic!("expected standard item at index 7");
         }
     }
 

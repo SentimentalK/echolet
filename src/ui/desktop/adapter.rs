@@ -9,6 +9,7 @@
 
 slint::include_modules!();
 
+use crate::hotkey::HotkeyAction;
 use crate::ui::control_surface::{
     ControlSurfaceState, DownloadPhase, DownloadPresentation, ModelGroupPresentation,
     ModelPresentation, ModelPrimaryAction, RuntimeState, SurfaceAction,
@@ -60,6 +61,15 @@ pub struct DesktopLanguageOptionViewModel {
     pub is_selected: bool,
 }
 
+/// Plain-Rust view model for one editable hotkey row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DesktopHotkeyRowViewModel {
+    pub action: String,
+    pub title: String,
+    pub spec: String,
+    pub error: String,
+}
+
 /// Plain-Rust view model for the complete desktop production panel.
 ///
 /// Fully testable in headless unit test environments without requiring a graphical
@@ -83,6 +93,9 @@ pub struct DesktopPanelViewModel {
     pub idle_unload_label: String,
     pub history_enabled: bool,
     pub footer_text: String,
+    pub hotkeys: Vec<DesktopHotkeyRowViewModel>,
+    pub buffer_char_count: usize,
+    pub buffer_capturing: bool,
     // Diagnostic compatibility fields
     pub diagnostic_state: String,
     pub diagnostic_count: u32,
@@ -94,7 +107,11 @@ impl DesktopPanelViewModel {
     /// Preserves group and model ordering exactly as dictated by the shared core.
     /// Does NOT re-derive primary action semantics or grouping.
     pub fn from_control_surface(state: &ControlSurfaceState) -> Self {
-        let status_text = state.runtime_state.status_label().to_string();
+        let status_text = if state.runtime_state.is_listening() && state.buffer_capturing {
+            "Status: Listening (buffer)".to_string()
+        } else {
+            state.runtime_state.status_label().to_string()
+        };
         let is_listening = state.runtime_state.is_listening();
         let listening_enabled = state.runtime_state != RuntimeState::Loading;
 
@@ -235,6 +252,25 @@ impl DesktopPanelViewModel {
             .map(|g| g.label.clone())
             .unwrap_or_else(|| "Models".to_string());
 
+        let hotkeys: Vec<DesktopHotkeyRowViewModel> = state
+            .hotkeys
+            .iter()
+            .map(|hk| {
+                let error = state
+                    .hotkey_error
+                    .as_ref()
+                    .filter(|e| e.action == hk.action)
+                    .map(|e| e.message.clone())
+                    .unwrap_or_default();
+                DesktopHotkeyRowViewModel {
+                    action: hk.action.config_key().to_string(),
+                    title: hk.label.clone(),
+                    spec: hk.spec.clone(),
+                    error,
+                }
+            })
+            .collect();
+
         Self {
             width: PANEL_WIDTH_PX,
             height: PANEL_HEIGHT_PX,
@@ -253,6 +289,9 @@ impl DesktopPanelViewModel {
             idle_unload_label,
             history_enabled: state.history_enabled,
             footer_text: "Local dictation. Audio never leaves this device.".to_string(),
+            hotkeys,
+            buffer_char_count: state.buffer_char_count,
+            buffer_capturing: state.buffer_capturing,
             diagnostic_state: "Initial".to_string(),
             diagnostic_count: 0,
         }
@@ -297,6 +336,16 @@ impl DesktopPanelViewModel {
         } else {
             "Active".to_string()
         };
+    }
+}
+
+/// Maps a canonical hotkey action id from the UI back to its [`HotkeyAction`].
+pub fn hotkey_action_from_id(id: &str) -> Option<HotkeyAction> {
+    match id {
+        "toggle_listening" => Some(HotkeyAction::ToggleListening),
+        "toggle_buffer" => Some(HotkeyAction::ToggleBuffer),
+        "flush_buffer" => Some(HotkeyAction::FlushBuffer),
+        _ => None,
     }
 }
 
@@ -361,6 +410,20 @@ impl SlintControlSurfaceAdapter {
             .collect();
 
         panel.set_model_groups(Rc::new(slint::VecModel::from(groups)).into());
+
+        let hotkeys: Vec<SlintHotkeyData> = vm
+            .hotkeys
+            .iter()
+            .map(|hk| SlintHotkeyData {
+                action: hk.action.as_str().into(),
+                title: hk.title.as_str().into(),
+                spec: hk.spec.as_str().into(),
+                error: hk.error.as_str().into(),
+            })
+            .collect();
+        panel.set_hotkeys(Rc::new(slint::VecModel::from(hotkeys)).into());
+        panel.set_buffer_char_count(vm.buffer_char_count as i32);
+        panel.set_buffer_capturing(vm.buffer_capturing);
     }
 
     /// Builds a deterministic, representative [`ControlSurfaceState`] fixture for tests.

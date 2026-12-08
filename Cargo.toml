@@ -74,3 +74,6 @@ windows-sys = { version = "0.59", features = [
 [build-dependencies]
 winresource = "0.1"
 slint-build = "1.18.1"
+
+[dev-dependencies]
+i-slint-backend-testing = { version = "1.18.1", features = ["renderer-software"] }

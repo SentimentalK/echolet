@@ -4,8 +4,9 @@ import { ModelGroup, SlintModelGroupData } from "components/ModelGroup.slint";
 import { SlintModelRowData } from "components/ModelRow.slint";
 import { LanguageSelector, SlintLanguageOptionData } from "components/LanguageSelector.slint";
 import { SettingToggle, SettingIdleUnload, SettingAction } from "components/SettingRow.slint";
+import { HotkeyRow, SlintHotkeyData } from "components/HotkeyRow.slint";
 
-export { SlintModelRowData, SlintModelGroupData, SlintLanguageOptionData }
+export { SlintModelRowData, SlintModelGroupData, SlintLanguageOptionData, SlintHotkeyData }
 
 // Monospace uppercase section label (reliquary-style eyebrow heading).
 component SectionLabel inherits Text {
@@ -53,6 +54,14 @@ export component EcholetPanel inherits Window {
     in property <string> idle_unload_label: "10 minutes";
     in property <bool> history_enabled: false;
     in property <string> footer_text: "Local dictation. Audio never leaves this device.";
+    in property <[SlintHotkeyData]> hotkeys: [];
+    in property <int> buffer_char_count: 0;
+    in property <bool> buffer_capturing: false;
+    in-out property <string> recording_action: "";
+    in-out property <string> pending_mods: "";
+    in-out property <bool> awaiting_digit: false;
+    in-out property <string> pending_digit_key: "";
+    in-out property <int> pending_digit: -1;
 
     callback close_requested();
     callback toggle_listening();
@@ -63,11 +72,155 @@ export component EcholetPanel inherits Window {
     callback set_idle_unload(int);
     callback set_history_enabled(bool);
     callback open_history_folder();
+    callback hotkey_capture(string, string);
+    callback flush_buffer();
+    callback clear_buffer();
+
+    pure function modifier_prefix(control: bool, alt: bool, shift: bool, meta: bool) -> string {
+        return (control ? "Ctrl+" : "") + (alt ? "Alt+" : "") + (shift ? "Shift+" : "") + (meta ? "Super+" : "");
+    }
+
+    pure function key_token(raw: string) -> string {
+        let text = raw.to-lowercase();
+        if (text == Key.F1) { return "F1"; }
+        if (text == Key.F2) { return "F2"; }
+        if (text == Key.F3) { return "F3"; }
+        if (text == Key.F4) { return "F4"; }
+        if (text == Key.F5) { return "F5"; }
+        if (text == Key.F6) { return "F6"; }
+        if (text == Key.F7) { return "F7"; }
+        if (text == Key.F8) { return "F8"; }
+        if (text == Key.F9) { return "F9"; }
+        if (text == Key.F10) { return "F10"; }
+        if (text == Key.F11) { return "F11"; }
+        if (text == Key.F12) { return "F12"; }
+        if (text == Key.F13) { return "F13"; }
+        if (text == Key.F14) { return "F14"; }
+        if (text == Key.F15) { return "F15"; }
+        if (text == Key.F16) { return "F16"; }
+        if (text == Key.F17) { return "F17"; }
+        if (text == Key.F18) { return "F18"; }
+        if (text == Key.F19) { return "F19"; }
+        if (text == Key.F20) { return "F20"; }
+        if (text == Key.F21) { return "F21"; }
+        if (text == Key.F22) { return "F22"; }
+        if (text == Key.F23) { return "F23"; }
+        if (text == Key.F24) { return "F24"; }
+        if (text == Key.A) { return "A"; }
+        if (text == Key.B) { return "B"; }
+        if (text == Key.C) { return "C"; }
+        if (text == Key.D) { return "D"; }
+        if (text == Key.E) { return "E"; }
+        if (text == Key.F) { return "F"; }
+        if (text == Key.G) { return "G"; }
+        if (text == Key.H) { return "H"; }
+        if (text == Key.I) { return "I"; }
+        if (text == Key.J) { return "J"; }
+        if (text == Key.K) { return "K"; }
+        if (text == Key.L) { return "L"; }
+        if (text == Key.M) { return "M"; }
+        if (text == Key.N) { return "N"; }
+        if (text == Key.O) { return "O"; }
+        if (text == Key.P) { return "P"; }
+        if (text == Key.Q) { return "Q"; }
+        if (text == Key.R) { return "R"; }
+        if (text == Key.S) { return "S"; }
+        if (text == Key.T) { return "T"; }
+        if (text == Key.U) { return "U"; }
+        if (text == Key.V) { return "V"; }
+        if (text == Key.W) { return "W"; }
+        if (text == Key.X) { return "X"; }
+        if (text == Key.Y) { return "Y"; }
+        if (text == Key.Z) { return "Z"; }
+        if (text == Key.Space) { return "Space"; }
+        if (text == Key.Return) { return "Enter"; }
+        if (text == Key.Escape) { return "Escape"; }
+        if (text == Key.Tab) { return "Tab"; }
+        if (text == Key.Backspace) { return "Backspace"; }
+        if (text == Key.Delete) { return "Delete"; }
+        if (text == Key.Insert) { return "Insert"; }
+        if (text == Key.Home) { return "Home"; }
+        if (text == Key.End) { return "End"; }
+        if (text == Key.PageUp) { return "PageUp"; }
+        if (text == Key.PageDown) { return "PageDown"; }
+        if (text == Key.UpArrow) { return "Up"; }
+        if (text == Key.DownArrow) { return "Down"; }
+        if (text == Key.LeftArrow) { return "Left"; }
+        if (text == Key.RightArrow) { return "Right"; }
+        return "";
+    }
 
     forward-focus: key_handler;
 
     key_handler := FocusScope {
         key-pressed(event) => {
+            if (root.recording_action != "") {
+                if (event.text == Key.Escape) {
+                    root.recording_action = "";
+                    root.awaiting_digit = false;
+                    root.pending_mods = "";
+                    root.pending_digit_key = "";
+                    root.pending_digit = -1;
+                    return accept;
+                }
+                if (event.text == Key.Shift || event.text == Key.ShiftR
+                    || event.text == Key.Control || event.text == Key.ControlR
+                    || event.text == Key.Alt || event.text == Key.AltGr
+                    || event.text == Key.Meta || event.text == Key.MetaR
+                    || event.text == Key.CapsLock) {
+                    return accept;
+                }
+                if (event.text == Key.Digit0 || event.text == Key.Digit1
+                    || event.text == Key.Digit2 || event.text == Key.Digit3
+                    || event.text == Key.Digit4 || event.text == Key.Digit5
+                    || event.text == Key.Digit6 || event.text == Key.Digit7
+                    || event.text == Key.Digit8 || event.text == Key.Digit9) {
+                    root.pending_mods = modifier_prefix(event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta);
+                    if (event.text == Key.Digit0) {
+                        root.pending_digit_key = "0";
+                        root.pending_digit = 0;
+                    } else if (event.text == Key.Digit1) {
+                        root.pending_digit_key = "1";
+                        root.pending_digit = 1;
+                    } else if (event.text == Key.Digit2) {
+                        root.pending_digit_key = "2";
+                        root.pending_digit = 2;
+                    } else if (event.text == Key.Digit3) {
+                        root.pending_digit_key = "3";
+                        root.pending_digit = 3;
+                    } else if (event.text == Key.Digit4) {
+                        root.pending_digit_key = "4";
+                        root.pending_digit = 4;
+                    } else if (event.text == Key.Digit5) {
+                        root.pending_digit_key = "5";
+                        root.pending_digit = 5;
+                    } else if (event.text == Key.Digit6) {
+                        root.pending_digit_key = "6";
+                        root.pending_digit = 6;
+                    } else if (event.text == Key.Digit7) {
+                        root.pending_digit_key = "7";
+                        root.pending_digit = 7;
+                    } else if (event.text == Key.Digit8) {
+                        root.pending_digit_key = "8";
+                        root.pending_digit = 8;
+                    } else {
+                        root.pending_digit_key = "9";
+                        root.pending_digit = 9;
+                    }
+                    root.awaiting_digit = true;
+                    return accept;
+                }
+                let token = key_token(event.text);
+                if (token != "") {
+                    root.hotkey_capture(root.recording_action, modifier_prefix(event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta) + token);
+                    root.recording_action = "";
+                    root.awaiting_digit = false;
+                    root.pending_mods = "";
+                    root.pending_digit_key = "";
+                    root.pending_digit = -1;
+                }
+                return accept;
+            }
             if (event.text == Key.Escape) {
                 root.close_requested();
                 return accept;
@@ -265,6 +418,104 @@ export component EcholetPanel inherits Window {
                                     options: root.language_options;
                                     language_selected(model_id, locale) => {
                                         root.language_selected(model_id, locale);
+                                    }
+                                }
+                            }
+
+                            // Hotkeys Section — one row per canonical action
+                            VerticalLayout {
+                                spacing: 8px;
+
+                                SectionLabel { text: "HOTKEYS"; }
+
+                                Rectangle {
+                                    border-radius: 10px;
+                                    background: #ffffff;
+                                    border-width: 1px;
+                                    border-color: #e4e4e7;
+
+                                    VerticalLayout {
+                                        padding-left: 12px;
+                                        padding-right: 12px;
+                                        padding-top: 6px;
+                                        padding-bottom: 8px;
+                                        spacing: 2px;
+
+                                        for hk in root.hotkeys: HotkeyRow {
+                                            data: hk;
+                                            recording: root.recording_action == hk.action;
+                                            awaiting_digit: root.awaiting_digit;
+                                            digit: root.pending_digit;
+
+                                            record_clicked => {
+                                                root.recording_action = hk.action;
+                                                root.awaiting_digit = false;
+                                            }
+
+                                            digit_chosen(kind) => {
+                                                root.hotkey_capture(hk.action, root.pending_mods + (kind == "numpad" ? "Numpad" : "Digit") + root.pending_digit_key);
+                                                root.recording_action = "";
+                                                root.awaiting_digit = false;
+                                                root.pending_mods = "";
+                                                root.pending_digit_key = "";
+                                                root.pending_digit = -1;
+                                            }
+
+                                            cancel_clicked => {
+                                                root.recording_action = "";
+                                                root.awaiting_digit = false;
+                                                root.pending_mods = "";
+                                                root.pending_digit_key = "";
+                                                root.pending_digit = -1;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Background Buffer Section (only when a buffer exists)
+                            if root.buffer_char_count > 0 || root.buffer_capturing: VerticalLayout {
+                                spacing: 8px;
+
+                                SectionLabel { text: "BACKGROUND BUFFER"; }
+
+                                Rectangle {
+                                    border-radius: 10px;
+                                    background: #ffffff;
+                                    border-width: 1px;
+                                    border-color: #e4e4e7;
+
+                                    VerticalLayout {
+                                        padding-left: 12px;
+                                        padding-right: 12px;
+                                        padding-top: 10px;
+                                        padding-bottom: 10px;
+                                        spacing: 8px;
+
+                                        Text {
+                                            text: root.buffer_capturing ? "Capturing in background · \{root.buffer_char_count} chars" : "\{root.buffer_char_count} chars buffered";
+                                            color: #3f3f46;
+                                            font-size: 11px;
+                                            vertical-alignment: center;
+                                        }
+
+                                        HorizontalLayout {
+                                            spacing: 6px;
+
+                                            SettingAction {
+                                                label: "Flush to Clipboard";
+                                                clicked => {
+                                                    root.flush_buffer();
+                                                }
+                                            }
+
+                                            SettingAction {
+                                                label: "Clear";
+                                                clicked => {
+                                                    root.clear_buffer();
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }

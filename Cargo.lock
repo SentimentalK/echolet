@@ -1230,6 +1230,7 @@ dependencies = [
  "ctrlc",
  "dirs",
  "hex",
+ "i-slint-backend-testing",
  "ksni",
  "libc",
  "objc",
