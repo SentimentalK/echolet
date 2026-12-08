@@ -66,6 +66,11 @@ jobs:
           New-Item -ItemType Directory -Force -Path "target\release\deps" | Out-Null
           Copy-Item ".local-runtime\runtime\bin\*.dll" "target\release\" -Force
           Copy-Item ".local-runtime\runtime\bin\*.dll" "target\release\deps\" -Force
+          # Cargo 1.100 keeps test executables under target\release\build\<pkg>\<hash>\out.
+          # A DLL in PATH does not override the system32 copy for an exe dependency, so the
+          # pinned runtime must sit beside each test executable.
+          Get-ChildItem -Path "target\release\build" -Recurse -Directory -Filter "out" -ErrorAction SilentlyContinue |
+            ForEach-Object { Copy-Item ".local-runtime\runtime\bin\*.dll" $_.FullName -Force }
 
           # 4. Prepend runtime lib/bin to PATH, disable background beep threads, and run tests serially
           $env:ECHOLET_DISABLE_BEEP = "1"
