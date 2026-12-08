@@ -1,8 +1,8 @@
 use crate::actions::AppAction;
+use crate::hotkey::{HotkeyAction, HotkeySpec, Hotkeys};
+use crate::platform::keymap;
 use crossbeam_channel::Sender;
 use std::os::raw::c_void;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -27,7 +27,10 @@ type OSStatus = i32;
 
 const K_EVENT_CLASS_KEYBOARD: u32 = 0x6b657962; // 'keyb'
 const K_EVENT_HOT_KEY_PRESSED: u32 = 5;
-const K_VK_F10: u32 = 109; // 0x6D
+const K_EVENT_PARAM_DIRECT_OBJECT: u32 = 0x2d2d2d2d; // '----'
+const TYPE_EVENT_HOT_KEY_ID: u32 = 0x686b6964; // 'hkid'
+const SIGNATURE: u32 = 0x4543484F; // 'ECHO'
+const HOTKEY_COUNT: usize = 3;
 
 extern "C" {
     fn GetApplicationEventTarget() -> EventTargetRef;
@@ -48,98 +51,145 @@ extern "C" {
         in_user_data: *mut c_void,
         out_ref: *mut EventHandlerRef,
     ) -> OSStatus;
-    fn RemoveEventHandler(in_handler_ref: EventHandlerRef) -> OSStatus;
+    fn GetEventParameter(
+        in_event: EventRef,
+        in_name: u32,
+        in_desired_type: u32,
+        out_actual_type: *mut u32,
+        in_buffer_size: u32,
+        out_actual_size: *mut u32,
+        out_data: *mut c_void,
+    ) -> OSStatus;
 }
 
 static mut GLOBAL_ACTION_TX: Option<Sender<AppAction>> = None;
+static mut HANDLER_REF: EventHandlerRef = std::ptr::null_mut();
+static mut HOTKEY_REFS: [EventHotKeyRef; HOTKEY_COUNT] = [std::ptr::null_mut(); HOTKEY_COUNT];
 
 extern "C" fn hotkey_handler_callback(
     _call_ref: EventHandlerCallRef,
-    _event_ref: EventRef,
+    event_ref: EventRef,
     _user_data: *mut c_void,
 ) -> OSStatus {
     unsafe {
+        let mut hotkey_id = EventHotKeyID {
+            signature: 0,
+            id: 0,
+        };
+        let mut actual_type: u32 = 0;
+        let mut actual_size: u32 = 0;
+        let status = GetEventParameter(
+            event_ref,
+            K_EVENT_PARAM_DIRECT_OBJECT,
+            TYPE_EVENT_HOT_KEY_ID,
+            &mut actual_type,
+            std::mem::size_of::<EventHotKeyID>() as u32,
+            &mut actual_size,
+            &mut hotkey_id as *mut EventHotKeyID as *mut c_void,
+        );
+        if status != 0 {
+            return status;
+        }
+        let action = match hotkey_id.id {
+            1 => AppAction::ToggleListening,
+            2 => AppAction::ToggleBuffer,
+            3 => AppAction::FlushBuffer,
+            _ => return 0,
+        };
         if let Some(ref tx) = GLOBAL_ACTION_TX {
-            let _ = tx.send(AppAction::ToggleListening);
+            let _ = tx.send(action);
         }
     }
     0 // noErr
 }
 
-pub struct MacHotkeyHandle {
-    hotkey_ref: EventHotKeyRef,
-    handler_ref: EventHandlerRef,
-    _active: Arc<AtomicBool>,
-}
-
-impl Drop for MacHotkeyHandle {
-    fn drop(&mut self) {
-        unsafe {
-            if !self.hotkey_ref.is_null() {
-                UnregisterEventHotKey(self.hotkey_ref);
-            }
-            if !self.handler_ref.is_null() {
-                RemoveEventHandler(self.handler_ref);
-            }
-            GLOBAL_ACTION_TX = None;
-        }
-    }
-}
-
-pub fn register_global_f10(action_tx: Sender<AppAction>) -> Result<MacHotkeyHandle, String> {
+/// Installs the Carbon handler once and registers the three hotkeys, replacing any previous set.
+pub fn apply_hotkeys(hotkeys: &Hotkeys, action_tx: Sender<AppAction>) -> Result<(), String> {
     unsafe {
         GLOBAL_ACTION_TX = Some(action_tx);
-
-        let event_target = GetApplicationEventTarget();
-        if event_target.is_null() {
-            return Err("Failed to get application event target".into());
+        if HANDLER_REF.is_null() {
+            install_handler()?;
         }
+    }
 
-        let event_spec = EventTypeSpec {
-            event_class: K_EVENT_CLASS_KEYBOARD,
-            event_kind: K_EVENT_HOT_KEY_PRESSED,
-        };
+    unregister_all();
 
-        let mut handler_ref: EventHandlerRef = std::ptr::null_mut();
-        let status = InstallEventHandler(
-            event_target,
-            hotkey_handler_callback,
-            1,
-            &event_spec,
-            std::ptr::null_mut(),
-            &mut handler_ref,
-        );
-
-        if status != 0 {
-            return Err(format!("Failed to install Carbon event handler: {}", status));
+    for (index, action) in HotkeyAction::ALL.iter().enumerate() {
+        let spec = hotkeys.get(*action);
+        if let Err(e) = register_one(index as u32 + 1, &spec) {
+            unregister_all();
+            return Err(e);
         }
+    }
+    Ok(())
+}
 
-        let hotkey_id = EventHotKeyID {
-            signature: 0x4543484F, // 'ECHO'
-            id: 1,
-        };
+unsafe fn install_handler() -> Result<(), String> {
+    let target = GetApplicationEventTarget();
+    if target.is_null() {
+        return Err("Failed to get application event target".into());
+    }
 
-        let mut hotkey_ref: EventHotKeyRef = std::ptr::null_mut();
-        let status = RegisterEventHotKey(
-            K_VK_F10,
-            0, // No modifier, standalone F10
+    let event_spec = EventTypeSpec {
+        event_class: K_EVENT_CLASS_KEYBOARD,
+        event_kind: K_EVENT_HOT_KEY_PRESSED,
+    };
+
+    let mut handler_ref: EventHandlerRef = std::ptr::null_mut();
+    let status = InstallEventHandler(
+        target,
+        hotkey_handler_callback,
+        1,
+        &event_spec,
+        std::ptr::null_mut(),
+        &mut handler_ref,
+    );
+    if status != 0 {
+        return Err(format!("Failed to install Carbon event handler: {status}"));
+    }
+
+    HANDLER_REF = handler_ref;
+    Ok(())
+}
+
+fn register_one(id: u32, spec: &HotkeySpec) -> Result<(), String> {
+    let keycode = keymap::macos_keycode(spec)
+        .ok_or_else(|| format!("unsupported hotkey: {}", spec.canonical()))?;
+    let modifiers = keymap::macos_modifiers(spec);
+    let hotkey_id = EventHotKeyID {
+        signature: SIGNATURE,
+        id,
+    };
+
+    let mut hotkey_ref: EventHotKeyRef = std::ptr::null_mut();
+    let status = unsafe {
+        RegisterEventHotKey(
+            keycode,
+            modifiers,
             hotkey_id,
-            event_target,
+            GetApplicationEventTarget(),
             0,
             &mut hotkey_ref,
-        );
+        )
+    };
+    if status != 0 {
+        return Err(format!("RegisterEventHotKey failed: {status}"));
+    }
 
-        if status != 0 {
-            let _ = RemoveEventHandler(handler_ref);
-            return Err(format!("Failed to register Carbon F10 hotkey: {}", status));
+    unsafe {
+        HOTKEY_REFS[(id - 1) as usize] = hotkey_ref;
+    }
+    Ok(())
+}
+
+fn unregister_all() {
+    unsafe {
+        for index in 0..HOTKEY_COUNT {
+            let hotkey_ref = HOTKEY_REFS[index];
+            if !hotkey_ref.is_null() {
+                UnregisterEventHotKey(hotkey_ref);
+                HOTKEY_REFS[index] = std::ptr::null_mut();
+            }
         }
-
-        println!("[Platform] Registered global F10 hotkey via Carbon API.");
-
-        Ok(MacHotkeyHandle {
-            hotkey_ref,
-            handler_ref,
-            _active: Arc::new(AtomicBool::new(true)),
-        })
     }
 }

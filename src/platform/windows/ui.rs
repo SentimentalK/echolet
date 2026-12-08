@@ -1,6 +1,7 @@
 use crate::actions::AppAction;
+use crate::hotkey::Hotkeys;
 use crate::paths;
-use crate::platform::windows::hotkey::{register_f10, unregister_f10, HOTKEY_F10_ID};
+use crate::platform::windows::hotkey;
 use crate::platform::windows::icon;
 use crate::platform::{PlatformHandle, PlatformView};
 use crate::ui::control_surface::ControlSurfaceState;
@@ -14,12 +15,19 @@ use std::ptr;
 use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::Arc;
 use std::thread;
-use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use std::time::Duration;
+use windows_sys::Win32::Foundation::{
+    GetLastError, GlobalFree, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
+};
 use windows_sys::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromPoint, MonitorFromRect, HMONITOR, MONITORINFO,
     MONITOR_DEFAULTTONEAREST,
 };
+use windows_sys::Win32::System::DataExchange::{
+    CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
 use windows_sys::Win32::UI::Shell::{
     ShellExecuteW, Shell_NotifyIconGetRect, Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP,
     NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, NOTIFYICONIDENTIFIER,
@@ -41,6 +49,10 @@ pub enum WindowsUiCommand {
     OpenHistoryFolder(PathBuf),
     TogglePanel,
     Shutdown,
+    RegisterHotkeys {
+        hotkeys: Hotkeys,
+        reply: Sender<Result<(), String>>,
+    },
 }
 
 pub struct WindowsPlatformHandle {
@@ -96,11 +108,31 @@ impl PlatformHandle for WindowsPlatformHandle {
         ));
         self.notify_ui();
     }
+
+    fn apply_hotkeys(&self, hotkeys: &Hotkeys) -> Result<(), String> {
+        let (reply_tx, reply_rx) = crossbeam_channel::bounded(1);
+        self.cmd_tx
+            .send(WindowsUiCommand::RegisterHotkeys {
+                hotkeys: hotkeys.clone(),
+                reply: reply_tx,
+            })
+            .map_err(|_| "Windows UI command channel closed".to_string())?;
+        self.notify_ui();
+        match reply_rx.recv_timeout(Duration::from_secs(2)) {
+            Ok(result) => result,
+            Err(_) => Err("hotkey registration timed out".into()),
+        }
+    }
+
+    fn write_clipboard(&self, text: &str) -> Result<(), String> {
+        write_clipboard(text)
+    }
 }
 
 const WM_APP_WAKEUP: u32 = WM_APP + 1;
 const WM_TRAY_CALLBACK: u32 = WM_APP + 2;
 const TRAY_ICON_ID: u32 = 1001;
+const CF_UNICODETEXT_FORMAT: u32 = 13;
 
 const IDM_TOGGLE_PANEL: usize = 2000;
 const IDM_TOGGLE_LISTENING: usize = 2001;
@@ -270,13 +302,26 @@ unsafe extern "system" fn wnd_proc(
                         state.panel_handle.shutdown();
                         DestroyWindow(hwnd);
                     }
+                    WindowsUiCommand::RegisterHotkeys { hotkeys, reply } => {
+                        let result = hotkey::apply_hotkeys(hwnd, &hotkeys);
+                        let _ = reply.send(result);
+                    }
                 }
             }
             0
         }
         WM_HOTKEY => {
-            if wparam == HOTKEY_F10_ID as usize {
-                let _ = state.action_tx.send(AppAction::ToggleListening);
+            match wparam as i32 {
+                1 => {
+                    let _ = state.action_tx.send(AppAction::ToggleListening);
+                }
+                2 => {
+                    let _ = state.action_tx.send(AppAction::ToggleBuffer);
+                }
+                3 => {
+                    let _ = state.action_tx.send(AppAction::FlushBuffer);
+                }
+                _ => {}
             }
             0
         }
@@ -295,7 +340,7 @@ unsafe extern "system" fn wnd_proc(
         WM_DESTROY => {
             state.panel_handle.shutdown();
             update_tray_icon(hwnd, false, NIM_DELETE, state.icon_standby);
-            unregister_f10(hwnd);
+            hotkey::unregister_all(hwnd);
             if !state.icon_standby.is_null() {
                 DestroyIcon(state.icon_standby);
             }
@@ -311,6 +356,45 @@ unsafe extern "system" fn wnd_proc(
 
 fn to_wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+fn write_clipboard(text: &str) -> Result<(), String> {
+    let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        if OpenClipboard(ptr::null_mut()) == 0 {
+            return Err(format!("OpenClipboard failed: {}", GetLastError()));
+        }
+        let result = fill_clipboard(&wide);
+        CloseClipboard();
+        result
+    }
+}
+
+unsafe fn fill_clipboard(wide: &[u16]) -> Result<(), String> {
+    if EmptyClipboard() == 0 {
+        return Err(format!("EmptyClipboard failed: {}", GetLastError()));
+    }
+
+    let handle = GlobalAlloc(GMEM_MOVEABLE, wide.len() * size_of::<u16>());
+    if handle.is_null() {
+        return Err(format!("GlobalAlloc failed: {}", GetLastError()));
+    }
+
+    let locked = GlobalLock(handle);
+    if locked.is_null() {
+        let error = GetLastError();
+        GlobalFree(handle);
+        return Err(format!("GlobalLock failed: {}", error));
+    }
+    ptr::copy_nonoverlapping(wide.as_ptr(), locked as *mut u16, wide.len());
+    let _ = GlobalUnlock(handle);
+
+    if SetClipboardData(CF_UNICODETEXT_FORMAT, handle).is_null() {
+        let error = GetLastError();
+        GlobalFree(handle);
+        return Err(format!("SetClipboardData failed: {}", error));
+    }
+    Ok(())
 }
 
 unsafe fn update_tray_icon(hwnd: HWND, listening: bool, action: u32, icon: HICON) {
@@ -496,12 +580,9 @@ pub fn spawn_ui_thread(
             // 1. Add tray icon (standby state)
             update_tray_icon(hwnd, false, NIM_ADD, state.icon_standby);
 
-            // 2. Register F10 hotkey
-            register_f10(hwnd);
-
             let _ = init_tx.send(Ok(()));
 
-            // 3. Win32 Message Loop
+            // 2. Win32 Message Loop
             let mut msg: MSG = std::mem::zeroed();
             while GetMessageW(&mut msg, ptr::null_mut(), 0, 0) > 0 {
                 TranslateMessage(&msg);

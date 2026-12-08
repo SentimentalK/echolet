@@ -2,6 +2,7 @@ use crate::actions::AppAction;
 use crossbeam_channel::Sender;
 use std::path::Path;
 
+pub mod keymap;
 pub mod view;
 
 pub use view::{
