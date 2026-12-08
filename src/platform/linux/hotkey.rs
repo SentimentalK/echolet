@@ -48,7 +48,7 @@ pub fn apply_hotkeys(hotkeys: &Hotkeys) -> Result<(), String> {
         "get",
         MEDIA_KEYS_SCHEMA,
         "custom-keybindings",
-    ])?);
+    ])?)?;
     paths.retain(|path| !BINDINGS.iter().any(|binding| binding.path == path));
     for binding in &BINDINGS {
         paths.push(binding.path.to_string());
@@ -93,24 +93,64 @@ fn set_gsettings(schema: &str, key: &str, value: &str) -> Result<(), String> {
     run_gsettings(&["set", schema, key, value]).map(|_| ())
 }
 
-fn parse_binding_paths(output: &str) -> Vec<String> {
+fn parse_binding_paths(output: &str) -> Result<Vec<String>, String> {
     let trimmed = output.trim();
-    let list = trimmed.strip_prefix("@as ").unwrap_or(trimmed);
-    let Some(inner) = list
+    let list = trimmed.strip_prefix("@as ").unwrap_or(trimmed).trim();
+    let inner = list
         .strip_prefix('[')
         .and_then(|rest| rest.strip_suffix(']'))
-    else {
-        return Vec::new();
-    };
-    inner
-        .split(',')
-        .map(|part| part.trim().trim_matches('\'').trim())
-        .filter(|part| !part.is_empty())
-        .map(str::to_string)
-        .collect()
+        .ok_or_else(|| format!("unexpected gsettings custom-keybindings output: {trimmed}"))?;
+    let mut paths = Vec::new();
+    for part in inner.split(',') {
+        let raw = part.trim();
+        if raw.is_empty() {
+            continue;
+        }
+        if raw.len() < 2 || !raw.starts_with('\'') || !raw.ends_with('\'') {
+            return Err(format!(
+                "unexpected entry in gsettings custom-keybindings: {raw}"
+            ));
+        }
+        paths.push(raw.trim_matches('\'').trim().to_string());
+    }
+    Ok(paths)
 }
 
 fn format_array(paths: &[String]) -> String {
     let quoted: Vec<String> = paths.iter().map(|path| format!("'{path}'")).collect();
     format!("[{}]", quoted.join(", "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_single_and_multiple_paths() {
+        assert_eq!(
+            parse_binding_paths("['/a/']").unwrap(),
+            vec!["/a/".to_string()]
+        );
+        assert_eq!(
+            parse_binding_paths("@as ['/a/', '/b/']").unwrap(),
+            vec!["/a/".to_string(), "/b/".to_string()]
+        );
+        assert_eq!(
+            parse_binding_paths("[' /a/ ', '/b/' ]").unwrap(),
+            vec!["/a/".to_string(), "/b/".to_string()]
+        );
+    }
+
+    #[test]
+    fn parses_empty_arrays() {
+        assert!(parse_binding_paths("@as []").unwrap().is_empty());
+        assert!(parse_binding_paths("[]").unwrap().is_empty());
+    }
+
+    #[test]
+    fn rejects_unexpected_output_instead_of_clearing_user_bindings() {
+        assert!(parse_binding_paths("garbage").is_err());
+        assert!(parse_binding_paths("").is_err());
+        assert!(parse_binding_paths("[unquoted]").is_err());
+    }
 }

@@ -407,9 +407,9 @@ unsafe fn update_tray_icon(hwnd: HWND, listening: bool, action: u32, icon: HICON
     nid.hIcon = icon;
 
     let tip = if listening {
-        "Echolet (Listening - Press F10 to stop)"
+        "Echolet (Listening)"
     } else {
-        "Echolet (Standby - Press F10 to speak)"
+        "Echolet (Standby)"
     };
     let tip_wide = to_wide(tip);
     let len = tip_wide.len().min(nid.szTip.len());
@@ -438,9 +438,9 @@ unsafe fn show_tray_menu(hwnd: HWND, state: &mut UiState) {
 
     // 2. Start / Stop Listening
     let toggle_text = if state.listening {
-        "Stop Listening (F10)"
+        "Stop Listening"
     } else {
-        "Start Listening (F10)"
+        "Start Listening"
     };
     AppendMenuW(
         hmenu,

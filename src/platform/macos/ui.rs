@@ -520,9 +520,9 @@ impl MacUi {
 
             // 2. Start / Stop Listening
             let toggle_label = if self.listening {
-                "Stop Listening (F10)"
+                "Stop Listening"
             } else {
-                "Start Listening (F10)"
+                "Start Listening"
             };
             let toggle_str = NSString::alloc(nil).init_str(toggle_label);
             let item: id = msg_send![menu, addItemWithTitle:toggle_str action:sel!(onToggleListening:) keyEquivalent:key_equiv];

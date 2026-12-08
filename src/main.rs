@@ -65,7 +65,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 APP_VERSION,
                 child.id()
             );
-            println!(" - Press [F10] or click the System Tray icon to Speak.");
+            println!(" - Press the Real-time Dictation hotkey or click the System Tray icon to Speak.");
             println!(" - Run `echolet stop` or click the System Tray [Quit] to exit.");
             println!(" - (Tip: Run `echolet -f` to run in foreground with debug logs)");
             println!("============================================================");
@@ -107,8 +107,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         // 6. Initialize and run Core App Engine
         println!("\n>>> Ready! Focus any text field (Chrome, VS Code, Notepad, Terminal) <<<");
-        println!(">>> Press [F10] or click Tray [Start Listening] to speak. <<<");
-        println!(">>> Press [F10] again or click Tray [Stop Listening] to stop. <<<\n");
+        println!(">>> Press the Real-time Dictation hotkey or click Tray [Start Listening] to speak. <<<");
+        println!(">>> Press it again or click Tray [Stop Listening] to stop. <<<\n");
 
         let mut app = App::new_with_tx(platform_runtime, action_tx, action_rx)?;
         app.run();

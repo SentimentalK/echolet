@@ -1,4 +1,4 @@
-//! Pure-function tests for PROJECT-041 Wave 2 (A2) platform hotkey keymaps.
+//! Pure-function tests for the platform hotkey keymaps.
 //! They never invoke gsettings or the OS hotkey registration APIs.
 
 use echolet::hotkey::{HotkeySpec, Hotkeys};

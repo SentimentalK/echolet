@@ -105,7 +105,7 @@ pub fn run_app() -> Result<(), Box<dyn std::error::Error>> {
     println!(" Resource Root: {:?}", paths::resource_root());
     println!("============================================================");
     println!(">>> Ready! Focus any text field (Chrome, Safari, VS Code, Terminal) <<<");
-    println!(">>> Press [F10] or click Menu Bar icon to speak. <<<\n");
+    println!(">>> Press the Real-time Dictation hotkey or click Menu Bar icon to speak. <<<\n");
 
     // 4. Spawn Core Worker Thread
     let core_tx = action_tx.clone();
