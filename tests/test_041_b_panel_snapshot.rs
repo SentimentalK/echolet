@@ -63,6 +63,11 @@ fn render_snapshot(path: &str) {
         false,
     );
     let vm = DesktopPanelViewModel::from_control_surface(&state);
+    assert_eq!(vm.model_groups.len(), 2);
+    assert_eq!(vm.model_groups[0].label, "Chinese + English");
+    assert_eq!(vm.model_groups[0].models.len(), 2);
+    assert_eq!(vm.model_groups[0].models[0].id, XASR_480_ID);
+    assert_eq!(vm.model_groups[0].models[1].id, XASR_960_ID);
     SlintControlSurfaceAdapter::apply_to_panel(panel, &vm);
 
     panel.show().expect("panel shows");

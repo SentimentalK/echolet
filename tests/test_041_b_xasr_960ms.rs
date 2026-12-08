@@ -110,10 +110,10 @@ fn r1_registry_pins_immutable_960ms_release() {
         Some("https://github.com/SentimentalK/echolet/releases/download/model-xasr-zh-en-960ms-r1/model-xasr-zh-en-960ms-r1.tar.zst")
     );
     let sha = entry.source.sha256.as_deref().expect("archive sha present");
-    assert_eq!(sha.len(), 64);
-    assert!(sha
-        .chars()
-        .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)));
+    assert_eq!(
+        sha,
+        "74146f8a911cfd1f444a86e048f430b144f3b20d03a60c7333e652efa31f1094"
+    );
     assert_eq!(entry.installed_size_bytes, Some(614_595_317));
     assert_eq!(entry.download_size_bytes, Some(551_843_687));
     assert_eq!(

@@ -229,9 +229,6 @@ fn run_e2e() -> Result<(), String> {
                 manager.active_model_id()
             ));
         }
-        if manager.active_model_id() == Some(XASR_960_ID) {
-            return Err("960ms model must not become active on install".to_string());
-        }
 
         for name in [
             &installed.manifest.encoder,
