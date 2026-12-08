@@ -1,0 +1,34 @@
+{
+  "id": "xasr-zh-en-960ms",
+  "revision": "r1",
+  "upstream_project": "X-ASR",
+  "upstream_repository": "GilgameshWind/X-ASR-zh-en",
+  "upstream_revision": "689ff18c584d29910da37b6fe904db0c1489c9d1",
+  "language": ["zh", "en"],
+  "chunk_ms": 960,
+  "license": "Apache-2.0",
+  "install_manifest": "models/xasr-zh-en-960ms.model.json",
+  "license_file": "licenses/model-960ms-LICENSE",
+  "files": {
+    "encoder": {
+      "name": "encoder-960ms.onnx",
+      "upstream_path": "deployment/models/chunk-960ms-model/encoder-960ms.onnx",
+      "sha256": "dd9484b7c34c951495f3420f26f9f2ab706e748bc087cd14dfe0b90d3156264f"
+    },
+    "decoder": {
+      "name": "decoder-960ms.onnx",
+      "upstream_path": "deployment/models/chunk-960ms-model/decoder-960ms.onnx",
+      "sha256": "3658368d274a5d5fd39a7ac20c46bed0ad9cfea1f0feddef30d5d89797c1f499"
+    },
+    "joiner": {
+      "name": "joiner-960ms.onnx",
+      "upstream_path": "deployment/models/chunk-960ms-model/joiner-960ms.onnx",
+      "sha256": "03781c98165a2385024c9cecdd2b6b13310d81db23a62c7da420782c2915cf81"
+    },
+    "tokens": {
+      "name": "tokens.txt",
+      "upstream_path": "deployment/models/chunk-960ms-model/tokens.txt",
+      "sha256": "b818a60878b9aae978cbb8ad594acbd403d76d1af2e31ef4197c84e2dbdba27c"
+    }
+  }
+}
