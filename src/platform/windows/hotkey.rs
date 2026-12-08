@@ -1,29 +1,43 @@
+use crate::hotkey::{HotkeyAction, HotkeySpec, Hotkeys};
+use crate::platform::keymap;
 use windows_sys::Win32::Foundation::{GetLastError, HWND};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    RegisterHotKey, UnregisterHotKey, MOD_NOREPEAT, VK_F10,
+    RegisterHotKey, UnregisterHotKey, MOD_NOREPEAT,
 };
 
-pub const HOTKEY_F10_ID: i32 = 1;
+/// Registers the three Echolet hotkeys, replacing any previously registered set.
+pub fn apply_hotkeys(hwnd: HWND, hotkeys: &Hotkeys) -> Result<(), String> {
+    unregister_all(hwnd);
 
-pub fn register_f10(hwnd: HWND) -> bool {
+    for (index, action) in HotkeyAction::ALL.iter().enumerate() {
+        let spec = hotkeys.get(*action);
+        if let Err(e) = register_one(hwnd, index as i32 + 1, &spec) {
+            unregister_all(hwnd);
+            return Err(e);
+        }
+    }
+    Ok(())
+}
+
+pub fn unregister_all(hwnd: HWND) {
     unsafe {
-        let ok = RegisterHotKey(hwnd, HOTKEY_F10_ID, MOD_NOREPEAT as u32, VK_F10 as u32);
-        if ok == 0 {
-            eprintln!(
-                "[Warning] Failed to register global F10 hotkey (error {}). \
-                 It may be in use by another application. Tray controls remain fully active.",
-                GetLastError()
-            );
-            false
-        } else {
-            println!("[Platform] Registered global F10 hotkey via Win32 RegisterHotKey.");
-            true
+        for id in 1..=3 {
+            UnregisterHotKey(hwnd, id);
         }
     }
 }
 
-pub fn unregister_f10(hwnd: HWND) {
-    unsafe {
-        UnregisterHotKey(hwnd, HOTKEY_F10_ID);
+fn register_one(hwnd: HWND, id: i32, spec: &HotkeySpec) -> Result<(), String> {
+    let virtual_key =
+        keymap::win32_vk(spec).ok_or_else(|| format!("unsupported hotkey: {}", spec.canonical()))?;
+    let modifiers = keymap::win32_modifiers(spec) | MOD_NOREPEAT;
+
+    let registered = unsafe { RegisterHotKey(hwnd, id, modifiers, virtual_key) };
+    if registered == 0 {
+        return Err(format!(
+            "RegisterHotKey failed: {}",
+            unsafe { GetLastError() }
+        ));
     }
+    Ok(())
 }

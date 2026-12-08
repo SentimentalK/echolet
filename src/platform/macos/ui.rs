@@ -1,8 +1,9 @@
 #![allow(deprecated)]
 
 use crate::actions::AppAction;
+use crate::hotkey::Hotkeys;
 use crate::paths;
-use crate::platform::macos::hotkey::register_global_f10;
+use crate::platform::macos::hotkey;
 use crate::platform::macos::injector::{
     execute_diff, remember_frontmost_app, warn_if_accessibility_missing,
 };
@@ -24,13 +25,14 @@ use core_foundation::runloop::{
 };
 use crossbeam_channel::{Receiver, Sender};
 use objc::declare::ClassDecl;
-use objc::runtime::{Class, Object, Sel};
+use objc::runtime::{BOOL, Class, NO, Object, Sel};
 use objc::{class, msg_send, sel, sel_impl};
 use std::os::raw::c_void;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 pub enum MacUiCommand {
     SetListening(bool),
@@ -40,6 +42,14 @@ pub enum MacUiCommand {
     OpenHistoryFolder(PathBuf),
     Shutdown,
     TogglePanel,
+    RegisterHotkeys {
+        hotkeys: Hotkeys,
+        reply: Sender<Result<(), String>>,
+    },
+    WriteClipboard {
+        text: String,
+        reply: Sender<Result<(), String>>,
+    },
 }
 
 pub struct MacPlatformHandle {
@@ -75,6 +85,52 @@ impl PlatformHandle for MacPlatformHandle {
         let _ = self
             .cmd_tx
             .send(MacUiCommand::OpenHistoryFolder(history_dir.to_path_buf()));
+    }
+
+    fn apply_hotkeys(&self, hotkeys: &Hotkeys) -> Result<(), String> {
+        let (reply_tx, reply_rx) = crossbeam_channel::bounded(1);
+        self.cmd_tx
+            .send(MacUiCommand::RegisterHotkeys {
+                hotkeys: hotkeys.clone(),
+                reply: reply_tx,
+            })
+            .map_err(|_| "macOS UI command channel closed".to_string())?;
+        match reply_rx.recv_timeout(Duration::from_secs(2)) {
+            Ok(result) => result,
+            Err(_) => Err("hotkey registration timed out".into()),
+        }
+    }
+
+    fn write_clipboard(&self, text: &str) -> Result<(), String> {
+        let (reply_tx, reply_rx) = crossbeam_channel::bounded(1);
+        self.cmd_tx
+            .send(MacUiCommand::WriteClipboard {
+                text: text.to_string(),
+                reply: reply_tx,
+            })
+            .map_err(|_| "macOS UI command channel closed".to_string())?;
+        match reply_rx.recv_timeout(Duration::from_secs(2)) {
+            Ok(result) => result,
+            Err(_) => Err("clipboard write timed out".into()),
+        }
+    }
+}
+
+fn write_clipboard(text: &str) -> Result<(), String> {
+    unsafe {
+        let pasteboard: id = msg_send![class!(NSPasteboard), generalPasteboard];
+        if pasteboard == nil {
+            return Err("NSPasteboard generalPasteboard is unavailable".into());
+        }
+        let _: () = msg_send![pasteboard, clearContents];
+        let ns_text = NSString::alloc(nil).init_str(text);
+        let ns_type = NSString::alloc(nil).init_str("public.utf8-plain-text");
+        let written: BOOL = msg_send![pasteboard, setString:ns_text forType:ns_type];
+        if written != NO {
+            Ok(())
+        } else {
+            Err("NSPasteboard setString:forType: failed".into())
+        }
     }
 }
 
@@ -324,6 +380,12 @@ impl MacUi {
                 let button = unsafe { self.status_item.button() };
                 self.toggle_desktop_panel(button);
             }
+            MacUiCommand::RegisterHotkeys { hotkeys, reply } => {
+                let _ = reply.send(hotkey::apply_hotkeys(&hotkeys, self.action_tx.clone()));
+            }
+            MacUiCommand::WriteClipboard { text, reply } => {
+                let _ = reply.send(write_clipboard(&text));
+            }
         }
     }
 
@@ -495,9 +557,6 @@ impl MacUi {
 
             self.update_status_bar();
             warn_if_accessibility_missing();
-
-            // Register Carbon global F10
-            let _hotkey_handle = register_global_f10(self.action_tx.clone());
 
             // Install CFRunLoopTimer for 15ms main thread command draining and focus loss check
             let mut context = CFRunLoopTimerContext {

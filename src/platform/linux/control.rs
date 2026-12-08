@@ -18,24 +18,24 @@ pub fn get_socket_path() -> PathBuf {
     }
 }
 
-pub fn send_toggle_signal() -> Result<(), String> {
+pub fn send_command(command: &str) -> Result<(), String> {
     let socket_path = get_socket_path();
     let mut stream = UnixStream::connect(&socket_path)
-        .map_err(|e| format!("Failed to connect to daemon socket at {:?}: {}", socket_path, e))?;
+        .map_err(|e| format!("Echolet daemon is not running (cannot connect to {:?}): {}", socket_path, e))?;
     stream
-        .write_all(b"TOGGLE\n")
+        .write_all(format!("{command}\n").as_bytes())
         .map_err(|e| format!("Failed to write to socket: {}", e))?;
+    Ok(())
+}
+
+pub fn send_toggle_signal() -> Result<(), String> {
+    send_command("TOGGLE")?;
     println!("[Client] Sent toggle command to running instance.");
     Ok(())
 }
 
 pub fn send_stop_signal() -> Result<(), String> {
-    let socket_path = get_socket_path();
-    let mut stream = UnixStream::connect(&socket_path)
-        .map_err(|e| format!("Echolet daemon is not running (cannot connect to {:?}): {}", socket_path, e))?;
-    stream
-        .write_all(b"QUIT\n")
-        .map_err(|e| format!("Failed to write to socket: {}", e))?;
+    send_command("QUIT")?;
     println!("[Client] Sent stop command to running instance. Exiting.");
     Ok(())
 }
@@ -116,6 +116,12 @@ pub fn start_control_listener(
                         match cmd.as_str() {
                             "TOGGLE" => {
                                 let _ = action_tx.send(AppAction::ToggleListening);
+                            }
+                            "BUFFER_TOGGLE" => {
+                                let _ = action_tx.send(AppAction::ToggleBuffer);
+                            }
+                            "BUFFER_FLUSH" => {
+                                let _ = action_tx.send(AppAction::FlushBuffer);
                             }
                             "QUIT" | "STOP" => {
                                 let _ = action_tx.send(AppAction::Quit);
