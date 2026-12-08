@@ -55,6 +55,7 @@ export component EcholetPanel inherits Window {
     in property <bool> history_enabled: false;
     in property <string> footer_text: "Local dictation. Audio never leaves this device.";
     in property <[SlintHotkeyData]> hotkeys: [];
+    in property <string> toggle_keycap: "F10";
     in property <int> buffer_char_count: 0;
     in property <bool> buffer_capturing: false;
     in-out property <string> recording_action: "";
@@ -348,7 +349,7 @@ export component EcholetPanel inherits Window {
                                 y: (parent.height - self.height) / 2;
 
                                 Text {
-                                    text: "F10";
+                                    text: root.toggle_keycap;
                                     color: !root.listening_enabled ? #a1a1aa : #ffffff;
                                     font-size: 10px;
                                     font-weight: 700;
@@ -444,21 +445,26 @@ export component EcholetPanel inherits Window {
                                         for hk in root.hotkeys: HotkeyRow {
                                             data: hk;
                                             recording: root.recording_action == hk.action;
-                                            awaiting_digit: root.awaiting_digit;
+                                            awaiting_digit: root.recording_action == hk.action && root.awaiting_digit;
                                             digit: root.pending_digit;
 
                                             record_clicked => {
                                                 root.recording_action = hk.action;
                                                 root.awaiting_digit = false;
-                                            }
-
-                                            digit_chosen(kind) => {
-                                                root.hotkey_capture(hk.action, root.pending_mods + (kind == "numpad" ? "Numpad" : "Digit") + root.pending_digit_key);
-                                                root.recording_action = "";
-                                                root.awaiting_digit = false;
                                                 root.pending_mods = "";
                                                 root.pending_digit_key = "";
                                                 root.pending_digit = -1;
+                                            }
+
+                                            digit_chosen(kind) => {
+                                                if (root.recording_action == hk.action && root.awaiting_digit) {
+                                                    root.hotkey_capture(hk.action, root.pending_mods + (kind == "numpad" ? "Numpad" : "Digit") + root.pending_digit_key);
+                                                    root.recording_action = "";
+                                                    root.awaiting_digit = false;
+                                                    root.pending_mods = "";
+                                                    root.pending_digit_key = "";
+                                                    root.pending_digit = -1;
+                                                }
                                             }
 
                                             cancel_clicked => {

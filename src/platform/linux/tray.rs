@@ -78,9 +78,9 @@ impl Tray for LinuxTray {
             menu_items.push(
                 StandardItem {
                     label: if is_rec {
-                        "Stop Listening (F10)"
+                        "Stop Listening"
                     } else {
-                        "Start Listening (F10)"
+                        "Start Listening"
                     }
                     .into(),
                     activate: Box::new(move |_| {
@@ -425,7 +425,7 @@ mod tests {
             labels,
             vec![
                 "Open Echolet",
-                "Start Listening (F10)",
+                "Start Listening",
                 "Open History Folder",
                 "Flush Buffer",
                 "Toggle Background Buffer",

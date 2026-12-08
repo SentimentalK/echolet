@@ -94,6 +94,7 @@ pub struct DesktopPanelViewModel {
     pub history_enabled: bool,
     pub footer_text: String,
     pub hotkeys: Vec<DesktopHotkeyRowViewModel>,
+    pub toggle_keycap: String,
     pub buffer_char_count: usize,
     pub buffer_capturing: bool,
     // Diagnostic compatibility fields
@@ -271,6 +272,13 @@ impl DesktopPanelViewModel {
             })
             .collect();
 
+        let toggle_keycap = state
+            .hotkeys
+            .iter()
+            .find(|hk| hk.action == HotkeyAction::ToggleListening)
+            .map(|hk| hk.spec.clone())
+            .unwrap_or_else(|| "F10".to_string());
+
         Self {
             width: PANEL_WIDTH_PX,
             height: PANEL_HEIGHT_PX,
@@ -290,6 +298,7 @@ impl DesktopPanelViewModel {
             history_enabled: state.history_enabled,
             footer_text: "Local dictation. Audio never leaves this device.".to_string(),
             hotkeys,
+            toggle_keycap,
             buffer_char_count: state.buffer_char_count,
             buffer_capturing: state.buffer_capturing,
             diagnostic_state: "Initial".to_string(),
@@ -422,6 +431,7 @@ impl SlintControlSurfaceAdapter {
             })
             .collect();
         panel.set_hotkeys(Rc::new(slint::VecModel::from(hotkeys)).into());
+        panel.set_toggle_keycap(vm.toggle_keycap.as_str().into());
         panel.set_buffer_char_count(vm.buffer_char_count as i32);
         panel.set_buffer_capturing(vm.buffer_capturing);
     }

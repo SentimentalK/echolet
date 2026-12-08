@@ -83,6 +83,20 @@ fn r6_panel_projects_three_hotkey_rows() {
     assert_eq!(vm.hotkeys[0].error, "");
     assert_eq!(vm.hotkeys[1].error, "Hotkey already in use");
     assert_eq!(vm.hotkeys[2].error, "");
+    assert_eq!(vm.toggle_keycap, "F10");
+
+    let custom = ControlSurfaceState {
+        hotkeys: vec![HotkeyPresentation {
+            action: HotkeyAction::ToggleListening,
+            label: "Real-time dictation".to_string(),
+            spec: "Ctrl+Alt+D".to_string(),
+        }],
+        ..Default::default()
+    };
+    assert_eq!(
+        DesktopPanelViewModel::from_control_surface(&custom).toggle_keycap,
+        "Ctrl+Alt+D"
+    );
 }
 
 #[test]
@@ -193,6 +207,7 @@ fn r6_panel_shows_hotkey_error_and_buffer_status() {
     let mut state = SlintControlSurfaceAdapter::create_spike_fixture();
     state.runtime_state = RuntimeState::Listening;
     state.hotkeys = hotkey_rows();
+    state.hotkeys[0].spec = "Ctrl+Alt+D".to_string();
     state.hotkey_error = Some(HotkeyErrorPresentation {
         action: HotkeyAction::FlushBuffer,
         message: "Hotkey already in use".to_string(),
@@ -204,6 +219,7 @@ fn r6_panel_shows_hotkey_error_and_buffer_status() {
     let panel = runtime.ensure_panel().expect("panel initializes");
     assert_eq!(panel.get_buffer_char_count(), 42);
     assert!(panel.get_buffer_capturing());
+    assert_eq!(panel.get_toggle_keycap(), "Ctrl+Alt+D");
     assert!(panel.get_status_text().contains("(buffer)"));
 
     let rows = panel.get_hotkeys();
