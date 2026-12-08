@@ -8,6 +8,11 @@ on:
         default: false
         description: 'Upload the verified release package as a workflow artifact'
   workflow_dispatch:
+    inputs:
+      upload_artifact:
+        type: boolean
+        default: true
+        description: 'Upload the verified release package as a workflow artifact'
 
 jobs:
   build-linux:
