@@ -1,4 +1,7 @@
-//! Panel hotkey recorder and background buffer tests (PROJECT-041 / 041-A3).
+//! Panel hotkey recorder and background buffer tests.
+//!
+//! macOS creates Slint windows on the main thread only; panel-level cases are
+//! skipped there and rely on the shared projection plus Linux/Windows runs.
 
 use echolet::actions::AppAction;
 use echolet::hotkey::HotkeyAction;
@@ -99,6 +102,7 @@ fn r6_panel_projects_three_hotkey_rows() {
     );
 }
 
+#[cfg_attr(target_os = "macos", ignore = "macOS requires the main thread for a Slint window")]
 #[test]
 fn r6_panel_capture_emits_set_hotkey_action() {
     let (mut runtime, rx) = init_runtime();
@@ -132,6 +136,7 @@ fn r6_panel_capture_emits_set_hotkey_action() {
     ));
 }
 
+#[cfg_attr(target_os = "macos", ignore = "macOS requires the main thread for a Slint window")]
 #[test]
 fn r6_panel_escape_cancels_recording_without_closing() {
     let (mut runtime, rx) = init_runtime();
@@ -161,6 +166,7 @@ fn r6_panel_escape_cancels_recording_without_closing() {
     );
 }
 
+#[cfg_attr(target_os = "macos", ignore = "macOS requires the main thread for a Slint window")]
 #[test]
 fn r6_panel_capture_states_main_vs_numpad() {
     let (mut runtime, rx) = init_runtime();
@@ -199,6 +205,7 @@ fn r6_panel_capture_states_main_vs_numpad() {
     }
 }
 
+#[cfg_attr(target_os = "macos", ignore = "macOS requires the main thread for a Slint window")]
 #[test]
 fn r6_panel_shows_hotkey_error_and_buffer_status() {
     let (mut runtime, _rx) = init_runtime();
@@ -234,6 +241,7 @@ fn r6_panel_shows_hotkey_error_and_buffer_status() {
     assert_eq!(errors[2].1, "Hotkey already in use");
 }
 
+#[cfg_attr(target_os = "macos", ignore = "macOS requires the main thread for a Slint window")]
 #[test]
 fn r1_panel_clear_buffer_emits_action() {
     let (mut runtime, rx) = init_runtime();
@@ -246,6 +254,7 @@ fn r1_panel_clear_buffer_emits_action() {
     ));
 }
 
+#[cfg_attr(target_os = "macos", ignore = "macOS requires the main thread for a Slint window")]
 #[test]
 fn panel_snapshot_when_requested() {
     let Ok(path) = std::env::var("ECHOLET_PANEL_SNAPSHOT") else {
@@ -335,4 +344,44 @@ fn render_snapshot(path: &str) {
     }
     fs::write(path, pam).expect("snapshot written");
     println!("panel snapshot: {path} ({width}x{height})");
+}
+
+#[cfg_attr(target_os = "macos", ignore = "macOS requires the main thread for a Slint window")]
+#[test]
+fn r6_panel_key_events_drive_recording() {
+    let (mut runtime, rx) = init_runtime();
+    runtime.show_panel().expect("panel shows");
+    let panel = runtime.ensure_panel().expect("panel initializes");
+
+    panel.set_recording_action("toggle_buffer".into());
+    panel.window().dispatch_event(WindowEvent::KeyPressed {
+        text: "q".into(),
+    });
+    match rx.try_recv().expect("letter capture action") {
+        AppAction::SetHotkey { action, spec } => {
+            assert_eq!(action, HotkeyAction::ToggleBuffer);
+            assert_eq!(spec, "Q");
+        }
+        other => panic!("expected SetHotkey, got {:?}", other),
+    }
+
+    panel.set_recording_action("flush_buffer".into());
+    panel.window().dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Exclamation.into(),
+    });
+    assert!(
+        panel.get_awaiting_digit(),
+        "a shifted digit must enter the explicit top-row/numpad choice"
+    );
+    assert_eq!(panel.get_pending_digit_key(), "1");
+    assert!(rx.try_recv().is_err(), "digit capture must wait for the choice");
+
+    panel.invoke_hotkey_capture("flush_buffer".into(), "Shift+Digit1".into());
+    match rx.try_recv().expect("digit choice action") {
+        AppAction::SetHotkey { action, spec } => {
+            assert_eq!(action, HotkeyAction::FlushBuffer);
+            assert_eq!(spec, "Shift+Digit1");
+        }
+        other => panic!("expected SetHotkey, got {:?}", other),
+    }
 }

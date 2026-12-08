@@ -61,7 +61,6 @@ pub struct DesktopLanguageOptionViewModel {
     pub is_selected: bool,
 }
 
-/// Plain-Rust view model for one editable hotkey row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DesktopHotkeyRowViewModel {
     pub action: String,
@@ -277,7 +276,7 @@ impl DesktopPanelViewModel {
             .iter()
             .find(|hk| hk.action == HotkeyAction::ToggleListening)
             .map(|hk| hk.spec.clone())
-            .unwrap_or_else(|| "F10".to_string());
+            .unwrap_or_else(|| crate::hotkey::Hotkeys::DEFAULT_TOGGLE_LISTENING.to_string());
 
         Self {
             width: PANEL_WIDTH_PX,
@@ -348,7 +347,6 @@ impl DesktopPanelViewModel {
     }
 }
 
-/// Maps a canonical hotkey action id from the UI back to its [`HotkeyAction`].
 pub fn hotkey_action_from_id(id: &str) -> Option<HotkeyAction> {
     match id {
         "toggle_listening" => Some(HotkeyAction::ToggleListening),
