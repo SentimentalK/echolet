@@ -115,6 +115,13 @@ fn main() {
             println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN/../runtime/lib");
             println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN/../../.local-runtime/runtime/lib");
             println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN/../../../.local-runtime/runtime/lib");
+            // Cargo 1.100 moved test executables under target/<profile>/build/<pkg>/<hash>/out,
+            // where no $ORIGIN-relative rpath reaches the staged runtime. Bundle builds keep
+            // their relocatable rpath only.
+            println!(
+                "cargo:rustc-link-arg=-Wl,-rpath,{}",
+                native_lib_dir.display()
+            );
         }
         println!("cargo:rustc-link-arg=-Wl,-z,origin");
     } else if target_os == "android" {
