@@ -282,6 +282,11 @@ impl App {
         let hotkeys = app.config.resolved_hotkeys();
         if let Err(e) = app.platform.handle.apply_hotkeys(&hotkeys) {
             crate::log::log("WARN", &format!("failed to apply hotkeys: {e}"));
+            app.hotkey_error = Some(HotkeyErrorPresentation {
+                action: HotkeyAction::ToggleListening,
+                message: format!("Failed to register global hotkeys: {e}"),
+            });
+            app.notify_models();
         }
 
         Ok(app)
@@ -837,7 +842,7 @@ impl App {
                 self.stop_capture();
                 self.flush_buffer_now();
             }
-            ListeningMode::Realtime => self.feedback.play(FeedbackCue::FlushError),
+            ListeningMode::Realtime => self.flush_buffer_now(),
         }
     }
 
@@ -862,6 +867,9 @@ impl App {
     }
 
     pub fn clear_buffer(&mut self) {
+        if self.state.mode() == ListeningMode::Buffer {
+            self.stop_capture();
+        }
         self.buffer.clear();
         self.notify_models();
     }
@@ -902,10 +910,18 @@ impl App {
         }
 
         self.config.store_hotkeys(&next);
-        if let Err(e) = self.config.save() {
-            crate::log::log("WARN", &format!("failed to save hotkeys: {e}"));
+        match self.config.save() {
+            Ok(()) => {
+                self.hotkey_error = None;
+            }
+            Err(e) => {
+                crate::log::log("WARN", &format!("failed to save hotkeys: {e}"));
+                self.hotkey_error = Some(HotkeyErrorPresentation {
+                    action,
+                    message: format!("Failed to save hotkey: {e}"),
+                });
+            }
         }
-        self.hotkey_error = None;
         self.notify_models();
     }
 
@@ -1530,7 +1546,6 @@ impl App {
                     if self.state.buffer {
                         self.buffer
                             .apply_diff(delta.diff.backspaces, &delta.diff.new_suffix);
-                        self.notify_models();
                     } else {
                         // Inject into active focused window via platform text injector
                         self.platform
@@ -1562,6 +1577,7 @@ impl App {
                 }
                 if self.state.buffer {
                     self.buffer.end_segment();
+                    self.notify_models();
                 }
                 if let Some(ref stream) = self.stream {
                     stream.reset();

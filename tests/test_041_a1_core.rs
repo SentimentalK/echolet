@@ -1,5 +1,5 @@
-//! Behavioural tests for PROJECT-041 Wave 1 (A1): canonical hotkeys,
-//! background transcript buffer, flush state machine and feedback cues.
+//! Behavioural tests for canonical hotkeys, the background transcript buffer,
+//! the flush state machine and feedback cues.
 //!
 //! Runs against the REAL staged bundled model (fixture under `.local-runtime`,
 //! staged by `scripts/download-official-assets.sh`); a missing fixture fails
@@ -193,6 +193,10 @@ fn harness_config() -> EcholetConfig {
 }
 
 fn make_harness() -> Harness {
+    make_harness_with_failure(None)
+}
+
+fn make_harness_with_failure(apply_fail: Option<String>) -> Harness {
     let (starter, txs) = scripted_starter();
     let user_models_dir = TempDir::new("user-models");
     let config_dir = TempDir::new("config");
@@ -246,6 +250,9 @@ fn make_harness() -> Harness {
     let clipboard_fail = Arc::new(Mutex::new(false));
     let apply_fail_spec = Arc::new(Mutex::new(None));
     let cues = Arc::new(Mutex::new(Vec::new()));
+    if let Some(spec) = apply_fail {
+        *apply_fail_spec.lock().unwrap() = Some(spec);
+    }
 
     let platform = PlatformRuntime {
         injector: Box::new(RecordingInjector(diffs.clone())),
@@ -726,4 +733,58 @@ fn r5_digit_and_numpad_are_distinct() {
     assert!(json.contains("Ctrl+Alt+Digit1"));
     assert!(json.contains("Ctrl+Alt+Numpad1"));
     assert_ne!(config.toggle_buffer, config.flush_buffer);
+}
+
+#[test]
+fn r2_flush_in_realtime_writes_existing_buffer() {
+    let mut h = make_harness();
+    toggle_buffer(&mut h);
+    h.feed_active(40);
+    assert!(h.buffer_char_count() > 0);
+    toggle_buffer(&mut h);
+    assert!(!h.app.state.listening);
+
+    toggle_listening(&mut h);
+    assert!(h.app.state.listening);
+    assert!(!h.app.state.buffer);
+
+    flush(&mut h);
+    assert_eq!(
+        h.clipboard_writes().len(),
+        1,
+        "flush during realtime capture must still write the existing buffer"
+    );
+    assert_eq!(h.buffer_char_count(), 0);
+    assert!(
+        h.app.state.listening && !h.app.state.buffer,
+        "flushing the background buffer must not interrupt realtime capture"
+    );
+}
+
+#[test]
+fn r2_clear_while_buffer_recording_is_safe() {
+    let mut h = make_harness();
+    toggle_buffer(&mut h);
+    h.feed_active(40);
+    assert!(h.buffer_char_count() > 0);
+
+    h.dispatch(AppAction::ClearBuffer);
+    assert!(!h.app.state.listening, "clear must stop background capture");
+    assert_eq!(h.buffer_char_count(), 0);
+    assert!(h.clipboard_writes().is_empty(), "clear must not touch the clipboard");
+
+    toggle_buffer(&mut h);
+    assert!(h.app.state.buffer);
+    h.feed_active(40);
+    assert!(h.buffer_char_count() > 0, "a fresh session must grow from zero");
+}
+
+#[test]
+fn r4_startup_registration_failure_is_projected() {
+    let h = make_harness_with_failure(Some("F10".to_string()));
+    let view = h.view();
+    let error = view
+        .hotkey_error
+        .expect("a failed startup registration must be projected");
+    assert!(error.message.contains("register"), "message must explain the failure");
 }
