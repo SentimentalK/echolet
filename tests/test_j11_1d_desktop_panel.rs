@@ -362,6 +362,7 @@ fn test_single_source_slint_guard() {
 
     let mut expected = vec![
         "EcholetPanel.slint".to_string(),
+        "HotkeyRow.slint".to_string(),
         "LanguageSelector.slint".to_string(),
         "ModelGroup.slint".to_string(),
         "ModelRow.slint".to_string(),

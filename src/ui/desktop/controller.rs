@@ -7,7 +7,7 @@
 use crate::actions::AppAction;
 use crate::ui::control_surface::{dispatch_surface_action, ControlSurfaceState, SurfaceAction};
 use crate::ui::desktop::adapter::{
-    DesktopPanelViewModel, EcholetPanel, SlintControlSurfaceAdapter,
+    hotkey_action_from_id, DesktopPanelViewModel, EcholetPanel, SlintControlSurfaceAdapter,
 };
 use crate::ui::desktop::host::{DesktopPanelHost, Point};
 use crossbeam_channel::{Receiver, Sender};
@@ -313,6 +313,29 @@ impl DesktopPanelRuntime {
             let tx_open_hist = self.action_tx.clone();
             panel.on_open_history_folder(move || {
                 dispatch_surface_action(&tx_open_hist, SurfaceAction::OpenHistoryFolder);
+            });
+
+            let tx_hotkey = self.action_tx.clone();
+            panel.on_hotkey_capture(move |action_id, spec| {
+                if let Some(action) = hotkey_action_from_id(&action_id) {
+                    dispatch_surface_action(
+                        &tx_hotkey,
+                        SurfaceAction::SetHotkey {
+                            action,
+                            spec: spec.to_string(),
+                        },
+                    );
+                }
+            });
+
+            let tx_flush = self.action_tx.clone();
+            panel.on_flush_buffer(move || {
+                dispatch_surface_action(&tx_flush, SurfaceAction::FlushBuffer);
+            });
+
+            let tx_clear = self.action_tx.clone();
+            panel.on_clear_buffer(move || {
+                dispatch_surface_action(&tx_clear, SurfaceAction::ClearBuffer);
             });
 
             // Initial view model projection
