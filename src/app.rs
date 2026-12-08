@@ -1,9 +1,11 @@
 use crate::actions::AppAction;
 use crate::asr::{OnlineRecognizer, OnlineStream};
 use crate::audio::AudioInput;
-use crate::beep::{beep_start, beep_stop};
+use crate::beep::{BeepFeedback, Feedback, FeedbackCue};
+use crate::buffer::TranscriptBuffer;
 use crate::capture::{AudioChunk, AudioSource, AudioStarter};
 use crate::config::EcholetConfig;
+use crate::hotkey::HotkeyAction;
 use crate::history::HistoryManager;
 use crate::models::download::DownloadStatus;
 use crate::models::{
@@ -12,9 +14,10 @@ use crate::models::{
 use crate::paths;
 use crate::platform::{PlatformRuntime, PlatformView};
 use crate::session::SessionEngine;
-use crate::state::AppState;
+use crate::state::{AppState, ListeningMode};
 use crate::ui::control_surface::{
-    build_control_surface_state, project_runtime_state, ControlSurfaceState, RuntimeState,
+    build_control_surface_state, project_hotkeys, project_runtime_state, ControlSurfaceState,
+    HotkeyErrorPresentation, RuntimeState,
 };
 use crossbeam_channel::{unbounded, Receiver, Sender};
 use std::collections::{HashMap, HashSet};
@@ -81,6 +84,9 @@ pub struct App {
     switch_rx: Receiver<ModelSwitchPayload>,
     /// Last projected download status per model id.
     download_progress: HashMap<String, DownloadStatus>,
+    buffer: TranscriptBuffer,
+    feedback: Box<dyn Feedback>,
+    hotkey_error: Option<HotkeyErrorPresentation>,
 }
 
 impl App {
@@ -245,6 +251,9 @@ impl App {
             switch_tx,
             switch_rx,
             download_progress: HashMap::new(),
+            buffer: TranscriptBuffer::new(),
+            feedback: Box::new(BeepFeedback),
+            hotkey_error: None,
         };
 
         // Initial UI projection: neutral state derived from the manager so the
@@ -270,7 +279,16 @@ impl App {
             }
         }
 
+        let hotkeys = app.config.resolved_hotkeys();
+        if let Err(e) = app.platform.handle.apply_hotkeys(&hotkeys) {
+            crate::log::log("WARN", &format!("failed to apply hotkeys: {e}"));
+        }
+
         Ok(app)
+    }
+
+    pub fn set_feedback(&mut self, feedback: Box<dyn Feedback>) {
+        self.feedback = feedback;
     }
 
     pub fn has_active_model(&self) -> bool {
@@ -489,7 +507,7 @@ impl App {
     /// Builds the platform-neutral UI projection from current app state.
     pub fn platform_view(&self) -> PlatformView {
         let installed: HashSet<String> = self.model_manager.installed.keys().cloned().collect();
-        build_control_surface_state(
+        let mut state = build_control_surface_state(
             &self.model_manager.registry,
             self.model_manager.active_model_id.as_deref(),
             &installed,
@@ -498,7 +516,12 @@ impl App {
             &self.config,
             self.runtime_state(),
             self.history_manager.enabled,
-        )
+        );
+        state.hotkeys = project_hotkeys(&self.config.resolved_hotkeys());
+        state.buffer_char_count = self.buffer.char_count();
+        state.buffer_capturing = self.state.buffer;
+        state.hotkey_error = self.hotkey_error.clone();
+        state
     }
 
     /// Canonical ControlSurfaceState accessor.
@@ -587,8 +610,16 @@ impl App {
     }
 
     pub fn start_listening(&mut self) -> Option<StartListeningMetrics> {
+        self.start_capture(ListeningMode::Realtime)
+    }
+
+    fn start_capture(&mut self, mode: ListeningMode) -> Option<StartListeningMetrics> {
         if self.state.listening {
             return None;
+        }
+
+        if mode == ListeningMode::Buffer && !self.buffer.is_empty() {
+            self.buffer.end_segment();
         }
 
         if self.model_manager.active_model_id.is_none() {
@@ -671,8 +702,12 @@ impl App {
         let mic_duration = t_mic_start.elapsed();
 
         // 5. Transition state
-        self.state.listening = true;
-        beep_start();
+        self.state.begin_capture(mode);
+        self.feedback.play(if mode == ListeningMode::Buffer {
+            FeedbackCue::BufferStart
+        } else {
+            FeedbackCue::RealtimeStart
+        });
         self.platform.handle.set_listening(true);
         self.notify_models();
         let total_transition_duration = t_start.elapsed();
@@ -705,9 +740,14 @@ impl App {
     }
 
     pub fn stop_listening(&mut self) {
+        self.stop_capture();
+    }
+
+    fn stop_capture(&mut self) {
         if !self.state.listening && !self.sessions.is_active() {
             return; // idempotent: nothing is live to stop
         }
+        let was_buffer = self.state.buffer;
 
         // 1. FIRST cancel the engine session: the generation is invalidated
         // and the session queue receiver is DROPPED (late producer sends
@@ -718,7 +758,7 @@ impl App {
         let utterance = self.sessions.cancel();
 
         // 2. Project standby state...
-        self.state.listening = false;
+        self.state.end_capture();
 
         // 3. ...release the microphone BEFORE any history I/O or ASR reset:
         // dropping the source stops the cpal stream and hardware device.
@@ -732,7 +772,11 @@ impl App {
         }
 
         // 5. Project the stopped status and beep.
-        beep_stop();
+        self.feedback.play(if was_buffer {
+            FeedbackCue::BufferStop
+        } else {
+            FeedbackCue::RealtimeStop
+        });
         self.platform.handle.set_listening(false);
         println!("\n[Action] >>> Listening STOPPED (Standby) <<<\n");
 
@@ -751,17 +795,118 @@ impl App {
         }
         self.history_manager.flush();
 
+        if was_buffer {
+            self.buffer.end_segment();
+        }
+
         // 7. Schedule unload according to policy
         self.schedule_idle_unload();
         self.notify_models();
     }
 
     pub fn toggle_listening(&mut self) {
-        if self.state.listening {
-            self.stop_listening();
-        } else {
-            self.start_listening();
+        match self.state.mode() {
+            ListeningMode::Idle => {
+                self.start_capture(ListeningMode::Realtime);
+            }
+            ListeningMode::Realtime => self.stop_capture(),
+            ListeningMode::Buffer => {
+                self.stop_capture();
+                self.start_capture(ListeningMode::Realtime);
+            }
         }
+    }
+
+    pub fn toggle_buffer(&mut self) {
+        match self.state.mode() {
+            ListeningMode::Idle => {
+                self.start_capture(ListeningMode::Buffer);
+            }
+            ListeningMode::Realtime => {
+                self.stop_capture();
+                self.start_capture(ListeningMode::Buffer);
+            }
+            ListeningMode::Buffer => self.stop_capture(),
+        }
+    }
+
+    pub fn flush_buffer(&mut self) {
+        match self.state.mode() {
+            ListeningMode::Idle => self.flush_buffer_now(),
+            ListeningMode::Buffer => {
+                self.stop_capture();
+                self.flush_buffer_now();
+            }
+            ListeningMode::Realtime => self.feedback.play(FeedbackCue::FlushError),
+        }
+    }
+
+    fn flush_buffer_now(&mut self) {
+        match self.buffer.peek() {
+            None => self.feedback.play(FeedbackCue::FlushEmpty),
+            Some(text) => match self.platform.handle.write_clipboard(&text) {
+                Ok(()) => {
+                    self.buffer.clear();
+                    self.feedback.play(FeedbackCue::FlushWritten);
+                }
+                Err(e) => {
+                    crate::log::log(
+                        "WARN",
+                        &format!("failed to write transcript buffer to clipboard: {e}"),
+                    );
+                    self.feedback.play(FeedbackCue::FlushError);
+                }
+            },
+        }
+        self.notify_models();
+    }
+
+    pub fn clear_buffer(&mut self) {
+        self.buffer.clear();
+        self.notify_models();
+    }
+
+    fn set_hotkey(&mut self, action: HotkeyAction, spec: &str) {
+        let parsed = match crate::hotkey::HotkeySpec::parse(spec) {
+            Ok(parsed) => parsed,
+            Err(e) => {
+                self.hotkey_error = Some(HotkeyErrorPresentation {
+                    action,
+                    message: e.to_string(),
+                });
+                self.notify_models();
+                return;
+            }
+        };
+
+        let mut next = self.config.resolved_hotkeys();
+        next.set(action, parsed);
+        if let Err(e) = next.validate() {
+            self.hotkey_error = Some(HotkeyErrorPresentation {
+                action,
+                message: e.to_string(),
+            });
+            self.notify_models();
+            return;
+        }
+
+        let previous = self.config.resolved_hotkeys();
+        if let Err(e) = self.platform.handle.apply_hotkeys(&next) {
+            let _ = self.platform.handle.apply_hotkeys(&previous);
+            self.hotkey_error = Some(HotkeyErrorPresentation {
+                action,
+                message: e,
+            });
+            self.notify_models();
+            return;
+        }
+
+        self.config.store_hotkeys(&next);
+        if let Err(e) = self.config.save() {
+            crate::log::log("WARN", &format!("failed to save hotkeys: {e}"));
+        }
+        self.hotkey_error = None;
+        self.notify_models();
     }
 
     /// Replaces the online stream with a factory-new one from the loaded
@@ -1317,6 +1462,10 @@ impl App {
                     .handle
                     .open_history_folder(&self.history_manager.history_dir);
             }
+            AppAction::ToggleBuffer => self.toggle_buffer(),
+            AppAction::FlushBuffer => self.flush_buffer(),
+            AppAction::ClearBuffer => self.clear_buffer(),
+            AppAction::SetHotkey { action, spec } => self.set_hotkey(action, &spec),
         }
     }
 
@@ -1378,10 +1527,16 @@ impl App {
                 // Admission gate first: a rejected (stale/out-of-order/dup)
                 // event is never allowed to reach the injector.
                 if self.sessions.accept_delivery(&delta) {
-                    // Inject into active focused window via platform text injector
-                    self.platform
-                        .injector
-                        .apply_diff(delta.diff.backspaces, &delta.diff.new_suffix);
+                    if self.state.buffer {
+                        self.buffer
+                            .apply_diff(delta.diff.backspaces, &delta.diff.new_suffix);
+                        self.notify_models();
+                    } else {
+                        // Inject into active focused window via platform text injector
+                        self.platform
+                            .injector
+                            .apply_diff(delta.diff.backspaces, &delta.diff.new_suffix);
+                    }
                 } else {
                     eprintln!(
                         "[Session] Transcript delivery rejected (stale/out-of-order); diff dropped."
@@ -1404,6 +1559,9 @@ impl App {
                             active_id,
                         );
                     }
+                }
+                if self.state.buffer {
+                    self.buffer.end_segment();
                 }
                 if let Some(ref stream) = self.stream {
                     stream.reset();

@@ -4,22 +4,120 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-pub fn beep_start() {
-    if std::env::var_os("ECHOLET_DISABLE_BEEP").is_some() {
-        return;
-    }
-    thread::spawn(|| {
-        play_tone(1000.0, 70, 0.25); // High pitch beep (1000Hz, 70ms)
-    });
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FeedbackCue {
+    RealtimeStart,
+    RealtimeStop,
+    BufferStart,
+    BufferStop,
+    FlushWritten,
+    FlushEmpty,
+    FlushError,
 }
 
-pub fn beep_stop() {
-    if std::env::var_os("ECHOLET_DISABLE_BEEP").is_some() {
-        return;
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Tone {
+    pub freq_hz: f32,
+    pub duration_ms: u64,
+    pub volume: f32,
+}
+
+const REALTIME_START: [Tone; 1] = [Tone {
+    freq_hz: 1000.0,
+    duration_ms: 70,
+    volume: 0.25,
+}];
+const REALTIME_STOP: [Tone; 1] = [Tone {
+    freq_hz: 450.0,
+    duration_ms: 80,
+    volume: 0.25,
+}];
+const BUFFER_START: [Tone; 2] = [
+    Tone {
+        freq_hz: 800.0,
+        duration_ms: 60,
+        volume: 0.25,
+    },
+    Tone {
+        freq_hz: 1200.0,
+        duration_ms: 60,
+        volume: 0.25,
+    },
+];
+const BUFFER_STOP: [Tone; 2] = [
+    Tone {
+        freq_hz: 1200.0,
+        duration_ms: 60,
+        volume: 0.25,
+    },
+    Tone {
+        freq_hz: 800.0,
+        duration_ms: 60,
+        volume: 0.25,
+    },
+];
+const FLUSH_WRITTEN: [Tone; 2] = [
+    Tone {
+        freq_hz: 900.0,
+        duration_ms: 60,
+        volume: 0.25,
+    },
+    Tone {
+        freq_hz: 900.0,
+        duration_ms: 60,
+        volume: 0.25,
+    },
+];
+const FLUSH_EMPTY: [Tone; 1] = [Tone {
+    freq_hz: 300.0,
+    duration_ms: 90,
+    volume: 0.25,
+}];
+const FLUSH_ERROR: [Tone; 2] = [
+    Tone {
+        freq_hz: 300.0,
+        duration_ms: 90,
+        volume: 0.25,
+    },
+    Tone {
+        freq_hz: 300.0,
+        duration_ms: 90,
+        volume: 0.25,
+    },
+];
+
+pub fn cue_tones(cue: FeedbackCue) -> &'static [Tone] {
+    match cue {
+        FeedbackCue::RealtimeStart => &REALTIME_START,
+        FeedbackCue::RealtimeStop => &REALTIME_STOP,
+        FeedbackCue::BufferStart => &BUFFER_START,
+        FeedbackCue::BufferStop => &BUFFER_STOP,
+        FeedbackCue::FlushWritten => &FLUSH_WRITTEN,
+        FeedbackCue::FlushEmpty => &FLUSH_EMPTY,
+        FeedbackCue::FlushError => &FLUSH_ERROR,
     }
-    thread::spawn(|| {
-        play_tone(450.0, 80, 0.25); // Low pitch beep (450Hz, 80ms)
-    });
+}
+
+pub trait Feedback: Send + Sync {
+    fn play(&self, cue: FeedbackCue);
+}
+
+pub struct BeepFeedback;
+
+impl Feedback for BeepFeedback {
+    fn play(&self, cue: FeedbackCue) {
+        if std::env::var_os("ECHOLET_DISABLE_BEEP").is_some() {
+            return;
+        }
+        thread::spawn(move || {
+            for (index, tone) in cue_tones(cue).iter().enumerate() {
+                if index > 0 {
+                    thread::sleep(Duration::from_millis(30));
+                }
+                play_tone(tone.freq_hz, tone.duration_ms, tone.volume);
+            }
+        });
+    }
 }
 
 fn play_tone(freq: f32, duration_ms: u64, volume: f32) {

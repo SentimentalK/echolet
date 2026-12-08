@@ -76,6 +76,7 @@ mod slint_spike_tests {
             preload_on_startup: true,
             idle_unload_minutes: Some(15),
             history_enabled: true,
+            ..Default::default()
         };
 
         let vm = DesktopPanelViewModel::from_control_surface(&state);

@@ -4,6 +4,7 @@ pub mod capture;
 pub mod config;
 pub mod diff;
 pub mod ffi;
+pub mod hotkey;
 pub mod ios_ipc;
 pub mod models;
 pub mod paths;
@@ -19,6 +20,8 @@ pub mod app;
 pub mod audio;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 pub mod beep;
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+pub mod buffer;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 pub mod diagnostics;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]

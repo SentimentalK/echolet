@@ -33,4 +33,11 @@ pub enum AppAction {
     SetHistoryEnabled(bool),
     ToggleHistory,
     OpenHistoryFolder,
+    ToggleBuffer,
+    FlushBuffer,
+    ClearBuffer,
+    SetHotkey {
+        action: crate::hotkey::HotkeyAction,
+        spec: String,
+    },
 }

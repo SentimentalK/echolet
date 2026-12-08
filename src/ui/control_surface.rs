@@ -28,6 +28,7 @@
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 use crate::actions::AppAction;
 use crate::config::EcholetConfig;
+use crate::hotkey::{HotkeyAction, Hotkeys};
 use crate::models::DownloadStatus;
 use crate::models::language::language_code_label;
 use crate::models::registry::{LanguageTier, ModelRegistry, RegistryModelEntry};
@@ -114,6 +115,13 @@ pub enum SurfaceAction {
     ToggleHistory,
     OpenHistoryFolder,
     Quit,
+    ToggleBuffer,
+    FlushBuffer,
+    ClearBuffer,
+    SetHotkey {
+        action: HotkeyAction,
+        spec: String,
+    },
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
@@ -136,6 +144,10 @@ impl From<SurfaceAction> for AppAction {
             SurfaceAction::ToggleHistory => AppAction::ToggleHistory,
             SurfaceAction::OpenHistoryFolder => AppAction::OpenHistoryFolder,
             SurfaceAction::Quit => AppAction::Quit,
+            SurfaceAction::ToggleBuffer => AppAction::ToggleBuffer,
+            SurfaceAction::FlushBuffer => AppAction::FlushBuffer,
+            SurfaceAction::ClearBuffer => AppAction::ClearBuffer,
+            SurfaceAction::SetHotkey { action, spec } => AppAction::SetHotkey { action, spec },
         }
     }
 }
@@ -413,6 +425,21 @@ pub struct ModelGroupPresentation {
     pub models: Vec<ModelPresentation>,
 }
 
+/// One projected hotkey row: action identity, user-facing label and canonical spec.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HotkeyPresentation {
+    pub action: HotkeyAction,
+    pub label: String,
+    pub spec: String,
+}
+
+/// A rejected hotkey change attributed to its action.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HotkeyErrorPresentation {
+    pub action: HotkeyAction,
+    pub message: String,
+}
+
 /// Complete canonical UI projection of model, runtime, and settings state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ControlSurfaceState {
@@ -421,6 +448,14 @@ pub struct ControlSurfaceState {
     pub preload_on_startup: bool,
     pub idle_unload_minutes: Option<u32>,
     pub history_enabled: bool,
+    #[serde(default)]
+    pub hotkeys: Vec<HotkeyPresentation>,
+    #[serde(default)]
+    pub buffer_char_count: usize,
+    #[serde(default)]
+    pub buffer_capturing: bool,
+    #[serde(default)]
+    pub hotkey_error: Option<HotkeyErrorPresentation>,
 }
 
 impl Default for ControlSurfaceState {
@@ -431,6 +466,10 @@ impl Default for ControlSurfaceState {
             preload_on_startup: false,
             idle_unload_minutes: Some(10),
             history_enabled: false,
+            hotkeys: Vec::new(),
+            buffer_char_count: 0,
+            buffer_capturing: false,
+            hotkey_error: None,
         }
     }
 }
@@ -524,6 +563,18 @@ fn format_installed_size(bytes: u64) -> String {
     } else {
         format!("{:.1} MB", mb)
     }
+}
+
+/// Projects the three canonical hotkey rows in [`HotkeyAction::ALL`] order.
+pub fn project_hotkeys(hotkeys: &Hotkeys) -> Vec<HotkeyPresentation> {
+    HotkeyAction::ALL
+        .iter()
+        .map(|&action| HotkeyPresentation {
+            action,
+            label: action.label().to_string(),
+            spec: hotkeys.get(action).canonical(),
+        })
+        .collect()
 }
 
 /// Single shared builder path that projects domain state into [`ControlSurfaceState`].
@@ -628,6 +679,10 @@ pub fn build_control_surface_state(
         preload_on_startup: config.preload_model_on_startup,
         idle_unload_minutes: config.model_idle_unload_minutes,
         history_enabled,
+        hotkeys: Vec::new(),
+        buffer_char_count: 0,
+        buffer_capturing: false,
+        hotkey_error: None,
     }
 }
 

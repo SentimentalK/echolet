@@ -1,3 +1,4 @@
+use crate::hotkey::Hotkeys;
 use crate::paths;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -20,6 +21,50 @@ pub struct EcholetConfig {
     /// Defaults to empty for backward-compatible parsing of legacy configs.
     #[serde(default)]
     pub model_language_preferences: BTreeMap<String, String>,
+    #[serde(default)]
+    pub hotkeys: HotkeyConfig,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct HotkeyConfig {
+    #[serde(default = "default_toggle_listening_hotkey")]
+    pub toggle_listening: String,
+    #[serde(default = "default_toggle_buffer_hotkey")]
+    pub toggle_buffer: String,
+    #[serde(default = "default_flush_buffer_hotkey")]
+    pub flush_buffer: String,
+}
+
+fn default_toggle_listening_hotkey() -> String {
+    Hotkeys::DEFAULT_TOGGLE_LISTENING.to_string()
+}
+
+fn default_toggle_buffer_hotkey() -> String {
+    Hotkeys::DEFAULT_TOGGLE_BUFFER.to_string()
+}
+
+fn default_flush_buffer_hotkey() -> String {
+    Hotkeys::DEFAULT_FLUSH_BUFFER.to_string()
+}
+
+impl Default for HotkeyConfig {
+    fn default() -> Self {
+        Self {
+            toggle_listening: default_toggle_listening_hotkey(),
+            toggle_buffer: default_toggle_buffer_hotkey(),
+            flush_buffer: default_flush_buffer_hotkey(),
+        }
+    }
+}
+
+impl HotkeyConfig {
+    pub fn from_hotkeys(hotkeys: &Hotkeys) -> Self {
+        Self {
+            toggle_listening: hotkeys.toggle_listening.canonical(),
+            toggle_buffer: hotkeys.toggle_buffer.canonical(),
+            flush_buffer: hotkeys.flush_buffer.canonical(),
+        }
+    }
 }
 
 fn default_selected_model() -> String {
@@ -42,6 +87,7 @@ impl Default for EcholetConfig {
             preload_model_on_startup: default_preload_model_on_startup(),
             model_idle_unload_minutes: default_model_idle_unload_minutes(),
             model_language_preferences: BTreeMap::new(),
+            hotkeys: HotkeyConfig::default(),
         }
     }
 }
@@ -67,6 +113,33 @@ impl EcholetConfig {
             .to_string();
         self.model_language_preferences
             .insert(model_id.to_string(), value);
+    }
+
+    pub fn resolved_hotkeys(&self) -> Hotkeys {
+        let parsed = (
+            crate::hotkey::HotkeySpec::parse(&self.hotkeys.toggle_listening),
+            crate::hotkey::HotkeySpec::parse(&self.hotkeys.toggle_buffer),
+            crate::hotkey::HotkeySpec::parse(&self.hotkeys.flush_buffer),
+        );
+        match parsed {
+            (Ok(toggle_listening), Ok(toggle_buffer), Ok(flush_buffer)) => {
+                let hotkeys = Hotkeys {
+                    toggle_listening,
+                    toggle_buffer,
+                    flush_buffer,
+                };
+                if hotkeys.validate().is_ok() {
+                    hotkeys
+                } else {
+                    Hotkeys::default()
+                }
+            }
+            _ => Hotkeys::default(),
+        }
+    }
+
+    pub fn store_hotkeys(&mut self, hotkeys: &Hotkeys) {
+        self.hotkeys = HotkeyConfig::from_hotkeys(hotkeys);
     }
 
     pub fn language_preference_is_auto(&self, model_id: &str) -> bool {
@@ -173,6 +246,7 @@ mod tests {
             preload_model_on_startup: false,
             model_idle_unload_minutes: Some(0),
             model_language_preferences: BTreeMap::new(),
+            hotkeys: HotkeyConfig::default(),
         };
         let s1 = serde_json::to_string(&c1).unwrap();
         let d1: EcholetConfig = serde_json::from_str(&s1).unwrap();
@@ -185,6 +259,7 @@ mod tests {
             preload_model_on_startup: true,
             model_idle_unload_minutes: Some(10),
             model_language_preferences: BTreeMap::new(),
+            hotkeys: HotkeyConfig::default(),
         };
         let s2 = serde_json::to_string(&c2).unwrap();
         let d2: EcholetConfig = serde_json::from_str(&s2).unwrap();
@@ -197,6 +272,7 @@ mod tests {
             preload_model_on_startup: false,
             model_idle_unload_minutes: None,
             model_language_preferences: BTreeMap::new(),
+            hotkeys: HotkeyConfig::default(),
         };
         let s3 = serde_json::to_string(&c3).unwrap();
         assert!(s3.contains("\"model_idle_unload_minutes\":null"));
@@ -210,6 +286,7 @@ mod tests {
             preload_model_on_startup: true,
             model_idle_unload_minutes: Some(30),
             model_language_preferences: BTreeMap::new(),
+            hotkeys: HotkeyConfig::default(),
         };
         let s4 = serde_json::to_string(&c4).unwrap();
         let d4: EcholetConfig = serde_json::from_str(&s4).unwrap();

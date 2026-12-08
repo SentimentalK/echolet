@@ -112,6 +112,7 @@ fn test_hierarchical_model_groups_and_ordering() {
         preload_on_startup: true,
         idle_unload_minutes: Some(10),
         history_enabled: true,
+        ..Default::default()
     };
 
     let vm = DesktopPanelViewModel::from_control_surface(&state);
@@ -158,6 +159,7 @@ fn test_settings_actions_resolution() {
         preload_on_startup: false,
         idle_unload_minutes: Some(5),
         history_enabled: false,
+        ..Default::default()
     };
 
     let vm = DesktopPanelViewModel::from_control_surface(&state);
