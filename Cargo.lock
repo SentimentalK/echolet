@@ -1234,6 +1234,7 @@ dependencies = [
  "ksni",
  "libc",
  "objc",
+ "png",
  "serde",
  "serde_json",
  "sha2",

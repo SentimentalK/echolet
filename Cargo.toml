@@ -79,3 +79,4 @@ slint-build = "1.18.1"
 
 [dev-dependencies]
 i-slint-backend-testing = { version = "1.18.1", features = ["renderer-software"] }
+png = "0.18.1"

@@ -53,8 +53,8 @@ fn test_registry_parsing_and_invariants() {
     );
     assert_eq!(
         registry.models.len(),
-        4,
-        "Registry must contain exactly 4 models: X-ASR, Kroko English Streaming 0.066B, Nemotron Speech Streaming 0.6B, and Parakeet Unified 0.6B"
+        5,
+        "Registry must contain exactly 5 models: X-ASR 480ms, X-ASR 960ms, Kroko English Streaming 0.066B, Nemotron Speech Streaming 0.6B, and Parakeet Unified 0.6B"
     );
 
     let model_ids: Vec<&str> = registry.models.iter().map(|m| m.id.as_str()).collect();
@@ -62,6 +62,7 @@ fn test_registry_parsing_and_invariants() {
         model_ids,
         vec![
             "echolet-xasr-zh-en-480ms-689ff18c584d29910da37b6fe904db0c1489c9d1",
+            "echolet-xasr-zh-en-960ms-689ff18c584d29910da37b6fe904db0c1489c9d1",
             "echolet-kroko-streaming-en-2025-08-06-r1",
             "echolet-nemotron-speech-streaming-en-0.6b-560ms-int8-2026-04-25-r1",
             "echolet-parakeet-unified-en-0.6b-560ms-int8-2026-05-12-r1",
@@ -106,6 +107,30 @@ fn test_registry_parsing_and_invariants() {
     assert_eq!(xasr.files.joiner, "joiner-480ms.onnx");
     assert_eq!(xasr.files.tokens, "tokens.txt");
     assert_eq!(xasr.runtime.model_type, Some("zipformer2".into()));
+
+    let xasr_960 = registry
+        .get_model("echolet-xasr-zh-en-960ms-689ff18c584d29910da37b6fe904db0c1489c9d1")
+        .expect("Missing X-ASR 960ms model");
+    assert_eq!(xasr_960.display_name, "X-ASR 0.16B (960ms)");
+    assert_eq!(xasr_960.version, "2026");
+    assert_eq!(xasr_960.display_title(), "X-ASR 0.16B (960ms) — 2026");
+    assert_eq!(
+        xasr_960.verification_status,
+        VerificationStatus::Experimental
+    );
+    assert_eq!(xasr_960.languages, vec!["zh", "en"]);
+    assert_eq!(xasr_960.language_label(), "Chinese + English");
+    assert_eq!(xasr_960.files.encoder, "encoder-960ms.onnx");
+    assert_eq!(xasr_960.files.decoder, "decoder-960ms.onnx");
+    assert_eq!(xasr_960.files.joiner, "joiner-960ms.onnx");
+    assert_eq!(xasr_960.files.tokens, "tokens.txt");
+    assert_eq!(xasr_960.runtime.model_type, Some("zipformer2".into()));
+    assert_eq!(xasr_960.download_size_bytes, Some(551_843_687));
+    assert_eq!(xasr_960.installed_size_bytes, Some(614_595_317));
+    assert_eq!(
+        xasr_960.license.as_ref().and_then(|l| l.spdx.as_deref()),
+        Some("Apache-2.0")
+    );
 
     // 2. Kroko English streaming Zipformer
     let kroko = registry
@@ -784,8 +809,12 @@ fn test_project_041_control_surface_grouping_and_actions() {
     assert_eq!(state.model_groups.len(), 2);
     assert_eq!(state.model_groups[0].id, "zh-en");
     assert_eq!(state.model_groups[0].label, "Chinese + English");
-    assert_eq!(state.model_groups[0].models.len(), 1);
+    assert_eq!(state.model_groups[0].models.len(), 2);
     assert_eq!(state.model_groups[0].models[0].id, xasr_id);
+    assert_eq!(
+        state.model_groups[0].models[1].id,
+        "echolet-xasr-zh-en-960ms-689ff18c584d29910da37b6fe904db0c1489c9d1"
+    );
 
     assert_eq!(state.model_groups[1].id, "en");
     assert_eq!(state.model_groups[1].label, "English");

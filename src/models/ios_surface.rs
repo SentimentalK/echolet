@@ -256,15 +256,15 @@ mod tests {
     }
 
     #[test]
-    fn catalog_lists_canonical_four_entries_with_verified_compatibility() {
+    fn catalog_lists_canonical_five_entries_with_verified_compatibility() {
         let reg = canonical_registry();
-        assert_eq!(reg.models.len(), 4);
+        assert_eq!(reg.models.len(), 5);
         let empty: HashMap<String, InstalledModel> = HashMap::new();
         let snap: Value =
             serde_json::from_str(&catalog_snapshot_json(&reg, &empty, None)).unwrap();
 
         let models = snap["models"].as_array().unwrap();
-        assert_eq!(models.len(), 4);
+        assert_eq!(models.len(), 5);
         // Order strictly follows the registry (X-ASR first, verified).
         assert_eq!(models[0]["id"], xasr_entry(&reg).id);
         assert_eq!(models[0]["verification_status"], "Echolet Verified");
@@ -276,6 +276,14 @@ mod tests {
             // iOS-runtime compatible without tested evidence.
             assert_eq!(m["runtime_compatible"], false);
         }
+        let xasr_960 = models
+            .iter()
+            .find(|m| {
+                m["id"] == "echolet-xasr-zh-en-960ms-689ff18c584d29910da37b6fe904db0c1489c9d1"
+            })
+            .expect("960ms entry in catalog");
+        assert_eq!(xasr_960["verification_status"], "Experimental");
+        assert_eq!(xasr_960["runtime_compatible"], false);
         assert_eq!(snap["default_model_id"], reg.default_model_id);
         assert_eq!(snap["schema_version"], 2);
     }
