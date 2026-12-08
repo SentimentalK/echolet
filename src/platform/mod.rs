@@ -23,6 +23,12 @@ pub trait PlatformHandle: Send + Sync {
     fn update_models(&self, _view: &PlatformView) {}
     fn update_history_state(&self, _enabled: bool) {}
     fn open_history_folder(&self, _history_dir: &Path) {}
+    fn apply_hotkeys(&self, _hotkeys: &crate::hotkey::Hotkeys) -> Result<(), String> {
+        Ok(())
+    }
+    fn write_clipboard(&self, _text: &str) -> Result<(), String> {
+        Err("Clipboard write is not supported on this platform".into())
+    }
 }
 
 pub struct PlatformRuntime {

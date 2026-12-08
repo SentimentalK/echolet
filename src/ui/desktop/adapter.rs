@@ -410,6 +410,7 @@ impl SlintControlSurfaceAdapter {
             preload_on_startup: true,
             idle_unload_minutes: Some(10),
             history_enabled: true,
+            ..Default::default()
         }
     }
 
@@ -477,6 +478,7 @@ impl SlintControlSurfaceAdapter {
             preload_on_startup: false,
             idle_unload_minutes: Some(5),
             history_enabled: true,
+            ..Default::default()
         }
     }
 
@@ -510,6 +512,7 @@ impl SlintControlSurfaceAdapter {
             preload_on_startup: true,
             idle_unload_minutes: Some(30),
             history_enabled: false,
+            ..Default::default()
         }
     }
 }
