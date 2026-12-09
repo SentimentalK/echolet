@@ -90,3 +90,33 @@ fn r5_keymap_covers_named_keys_and_super_modifier() {
     assert_eq!(keymap::win32_vk(&alt_enter), Some(0x0D));
     assert_eq!(keymap::macos_keycode(&alt_enter), Some(0x24));
 }
+
+#[test]
+fn r1_numpad_operator_keymaps() {
+    let cases = [
+        ("NumpadMultiply", "KP_Multiply", 0x6A, 0x43),
+        ("NumpadDivide", "KP_Divide", 0x6F, 0x4B),
+        ("NumpadAdd", "KP_Add", 0x6B, 0x45),
+        ("NumpadSubtract", "KP_Subtract", 0x6D, 0x4E),
+        ("NumpadDecimal", "KP_Decimal", 0x6E, 0x41),
+    ];
+    for (input, gnome, vk, macos) in cases {
+        let spec = spec(input);
+        assert_eq!(
+            keymap::gnome_binding(&spec).as_deref(),
+            Some(gnome),
+            "gnome binding for {input}"
+        );
+        assert_eq!(keymap::win32_vk(&spec), Some(vk), "win32 vk for {input}");
+        assert_eq!(
+            keymap::macos_keycode(&spec),
+            Some(macos),
+            "macos keycode for {input}"
+        );
+    }
+
+    assert_eq!(
+        keymap::gnome_binding(&spec("Ctrl+NumpadDivide")).as_deref(),
+        Some("<Control>KP_Divide")
+    );
+}

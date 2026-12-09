@@ -788,3 +788,86 @@ fn r4_startup_registration_failure_is_projected() {
         .expect("a failed startup registration must be projected");
     assert!(error.message.contains("register"), "message must explain the failure");
 }
+
+#[test]
+fn r1_numpad_operator_hotkeys_parse_and_allow_bare() {
+    for name in [
+        "NumpadMultiply",
+        "NumpadDivide",
+        "NumpadAdd",
+        "NumpadSubtract",
+        "NumpadDecimal",
+    ] {
+        let parsed = HotkeySpec::parse(name).unwrap();
+        assert!(parsed.modifiers.is_empty(), "{name} must be allowed bare");
+        assert_eq!(parsed.canonical(), name);
+        assert_eq!(HotkeySpec::parse(&parsed.canonical()).unwrap(), parsed);
+    }
+
+    let ctrl_add = HotkeySpec::parse("Ctrl+NumpadAdd").unwrap();
+    assert!(ctrl_add.modifiers.ctrl);
+    assert!(matches!(
+        HotkeySpec::parse("Multiply"),
+        Err(HotkeyError::UnknownToken(_))
+    ));
+
+    let mut hotkeys = Hotkeys::default();
+    let numpad_add = HotkeySpec::parse("NumpadAdd").unwrap();
+    hotkeys.set(HotkeyAction::ToggleBuffer, numpad_add);
+    hotkeys.set(HotkeyAction::FlushBuffer, numpad_add);
+    assert_eq!(
+        hotkeys.conflict(),
+        Some((HotkeyAction::ToggleBuffer, HotkeyAction::FlushBuffer))
+    );
+    hotkeys.set(
+        HotkeyAction::FlushBuffer,
+        HotkeySpec::parse("Ctrl+NumpadAdd").unwrap(),
+    );
+    assert!(hotkeys.conflict().is_none());
+
+    let config = HotkeyConfig::from_hotkeys(&hotkeys);
+    assert_eq!(config.toggle_buffer, "NumpadAdd");
+}
+
+#[test]
+fn r2_flush_injects_and_keeps_clipboard() {
+    let mut h = make_harness();
+    toggle_buffer(&mut h);
+    h.feed_active(40);
+    h.dispatch(AppAction::StopListening);
+
+    flush(&mut h);
+
+    let writes = h.clipboard_writes();
+    assert_eq!(writes.len(), 1, "flush must write the clipboard exactly once");
+    let diffs = h.diffs.lock().unwrap().clone();
+    assert_eq!(diffs, vec![(0, writes[0].clone())]);
+    assert_eq!(h.buffer_char_count(), 0);
+}
+
+#[test]
+fn r2_empty_flush_never_injects() {
+    let mut h = make_harness();
+
+    flush(&mut h);
+
+    assert!(h.clipboard_writes().is_empty());
+    assert!(h.diffs.lock().unwrap().is_empty());
+}
+
+#[test]
+fn r2_flush_clipboard_failure_keeps_buffer_without_injection() {
+    let mut h = make_harness();
+    toggle_buffer(&mut h);
+    h.feed_active(40);
+    let before = h.buffer_char_count();
+    assert!(before > 0);
+    *h.clipboard_fail.lock().unwrap() = true;
+
+    flush(&mut h);
+
+    assert!(h.diffs.lock().unwrap().is_empty());
+    assert!(h.buffer_char_count() > 0);
+    assert_eq!(h.buffer_char_count(), before);
+    assert_eq!(h.cues().last(), Some(&FeedbackCue::FlushError));
+}

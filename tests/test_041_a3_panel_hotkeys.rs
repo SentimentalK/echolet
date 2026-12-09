@@ -365,6 +365,9 @@ fn r6_panel_key_events_drive_recording() {
         other => panic!("expected SetHotkey, got {:?}", other),
     }
 
+    panel.window().dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Shift.into(),
+    });
     panel.set_recording_action("flush_buffer".into());
     panel.window().dispatch_event(WindowEvent::KeyPressed {
         text: Key::Exclamation.into(),
@@ -384,4 +387,54 @@ fn r6_panel_key_events_drive_recording() {
         }
         other => panic!("expected SetHotkey, got {:?}", other),
     }
+}
+
+#[cfg_attr(target_os = "macos", ignore = "macOS requires the main thread for a Slint window")]
+#[test]
+fn r1_panel_numpad_operator_recording() {
+    let (mut runtime, rx) = init_runtime();
+    let panel = runtime.ensure_panel().expect("panel initializes");
+    panel.show().expect("panel shows");
+
+    let cases = [
+        (Key::Asterisk, "NumpadMultiply"),
+        (Key::Slash, "NumpadDivide"),
+        (Key::Plus, "NumpadAdd"),
+        (Key::HyphenMinus, "NumpadSubtract"),
+        (Key::Period, "NumpadDecimal"),
+    ];
+    for (key, expected) in cases {
+        panel.set_recording_action("flush_buffer".into());
+        panel.window().dispatch_event(WindowEvent::KeyPressed { text: key.into() });
+        match rx.try_recv().expect("numpad operator capture") {
+            AppAction::SetHotkey { action, spec } => {
+                assert_eq!(action, HotkeyAction::FlushBuffer);
+                assert_eq!(spec, expected);
+            }
+            other => panic!("expected SetHotkey, got {:?}", other),
+        }
+        assert_eq!(panel.get_recording_action(), "");
+        assert!(!panel.get_awaiting_digit());
+    }
+}
+
+#[cfg_attr(target_os = "macos", ignore = "macOS requires the main thread for a Slint window")]
+#[test]
+fn r1_panel_shifted_asterisk_still_selects_digit() {
+    let (mut runtime, rx) = init_runtime();
+    let panel = runtime.ensure_panel().expect("panel initializes");
+    panel.show().expect("panel shows");
+
+    panel.window().dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Shift.into(),
+    });
+    panel.set_recording_action("flush_buffer".into());
+    panel.window().dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Asterisk.into(),
+    });
+
+    assert!(panel.get_awaiting_digit());
+    assert_eq!(panel.get_pending_digit_key(), "8");
+    assert_eq!(panel.get_pending_digit(), 8);
+    assert!(rx.try_recv().is_err(), "digit capture must wait for the choice");
 }

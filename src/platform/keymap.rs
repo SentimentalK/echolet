@@ -1,4 +1,4 @@
-use crate::hotkey::{HotkeyKey, HotkeySpec, NamedKey};
+use crate::hotkey::{HotkeyKey, HotkeySpec, NamedKey, NumpadOperator};
 
 /// GNOME custom-keybinding accelerator string, e.g. `<Control><Alt>b`.
 pub fn gnome_binding(spec: &HotkeySpec) -> Option<String> {
@@ -124,6 +124,13 @@ fn gnome_key_name(key: HotkeyKey) -> Option<&'static str> {
             NamedKey::Left => "Left",
             NamedKey::Right => "Right",
         },
+        HotkeyKey::NumpadOperator(operator) => match operator {
+            NumpadOperator::Multiply => "KP_Multiply",
+            NumpadOperator::Divide => "KP_Divide",
+            NumpadOperator::Add => "KP_Add",
+            NumpadOperator::Subtract => "KP_Subtract",
+            NumpadOperator::Decimal => "KP_Decimal",
+        },
     };
     Some(name)
 }
@@ -214,6 +221,13 @@ pub fn macos_keycode(spec: &HotkeySpec) -> Option<u32> {
             NamedKey::Down => 0x7D,
             NamedKey::Up => 0x7E,
         },
+        HotkeyKey::NumpadOperator(operator) => match operator {
+            NumpadOperator::Multiply => 0x43,
+            NumpadOperator::Divide => 0x4B,
+            NumpadOperator::Add => 0x45,
+            NumpadOperator::Subtract => 0x4E,
+            NumpadOperator::Decimal => 0x41,
+        },
     };
     Some(code)
 }
@@ -270,6 +284,13 @@ pub fn win32_vk(spec: &HotkeySpec) -> Option<u32> {
             NamedKey::Down => 0x28,
             NamedKey::Left => 0x25,
             NamedKey::Right => 0x27,
+        },
+        HotkeyKey::NumpadOperator(operator) => match operator {
+            NumpadOperator::Multiply => 0x6A,
+            NumpadOperator::Divide => 0x6F,
+            NumpadOperator::Add => 0x6B,
+            NumpadOperator::Subtract => 0x6D,
+            NumpadOperator::Decimal => 0x6E,
         },
     };
     Some(vk)

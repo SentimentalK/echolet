@@ -852,6 +852,7 @@ impl App {
             Some(text) => match self.platform.handle.write_clipboard(&text) {
                 Ok(()) => {
                     self.buffer.clear();
+                    self.platform.injector.apply_diff(0, &text);
                     self.feedback.play(FeedbackCue::FlushWritten);
                 }
                 Err(e) => {
