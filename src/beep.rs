@@ -32,42 +32,21 @@ const REALTIME_STOP: [Tone; 1] = [Tone {
     duration_ms: 80,
     volume: 0.25,
 }];
-const BUFFER_START: [Tone; 2] = [
-    Tone {
-        freq_hz: 800.0,
-        duration_ms: 60,
-        volume: 0.25,
-    },
-    Tone {
-        freq_hz: 1200.0,
-        duration_ms: 60,
-        volume: 0.25,
-    },
-];
-const BUFFER_STOP: [Tone; 2] = [
-    Tone {
-        freq_hz: 1200.0,
-        duration_ms: 60,
-        volume: 0.25,
-    },
-    Tone {
-        freq_hz: 800.0,
-        duration_ms: 60,
-        volume: 0.25,
-    },
-];
-const FLUSH_WRITTEN: [Tone; 2] = [
-    Tone {
-        freq_hz: 900.0,
-        duration_ms: 60,
-        volume: 0.25,
-    },
-    Tone {
-        freq_hz: 900.0,
-        duration_ms: 60,
-        volume: 0.25,
-    },
-];
+const BUFFER_START: [Tone; 1] = [Tone {
+    freq_hz: 1350.0,
+    duration_ms: 70,
+    volume: 0.25,
+}];
+const BUFFER_STOP: [Tone; 1] = [Tone {
+    freq_hz: 650.0,
+    duration_ms: 80,
+    volume: 0.25,
+}];
+const FLUSH_WRITTEN: [Tone; 1] = [Tone {
+    freq_hz: 900.0,
+    duration_ms: 70,
+    volume: 0.25,
+}];
 const FLUSH_EMPTY: [Tone; 1] = [Tone {
     freq_hz: 300.0,
     duration_ms: 90,
