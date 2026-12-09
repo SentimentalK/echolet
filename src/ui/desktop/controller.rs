@@ -310,6 +310,11 @@ impl DesktopPanelRuntime {
                 dispatch_surface_action(&tx_hist, SurfaceAction::SetHistoryEnabled(val));
             });
 
+            let tx_auto_enter = self.action_tx.clone();
+            panel.on_flush_auto_enter_toggled(move |val| {
+                dispatch_surface_action(&tx_auto_enter, SurfaceAction::SetFlushAutoEnter(val));
+            });
+
             let tx_open_hist = self.action_tx.clone();
             panel.on_open_history_folder(move || {
                 dispatch_surface_action(&tx_open_hist, SurfaceAction::OpenHistoryFolder);

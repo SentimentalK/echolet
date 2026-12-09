@@ -19,6 +19,7 @@ const SYN_REPORT: u16 = 0;
 const KEY_BACKSPACE: u16 = 14;
 const KEY_LEFTCTRL: u16 = 29;
 const KEY_V: u16 = 47;
+const KEY_ENTER: u16 = 28;
 
 const UI_SET_EVBIT: c_uint = 0x40045564;
 const UI_SET_KEYBIT: c_uint = 0x40045565;
@@ -100,7 +101,7 @@ impl LinuxInjector {
                 return Err(std::io::Error::last_os_error());
             }
 
-            for &key in &[KEY_BACKSPACE, KEY_LEFTCTRL, KEY_V] {
+            for &key in &[KEY_BACKSPACE, KEY_LEFTCTRL, KEY_V, KEY_ENTER] {
                 if ioctl(fd, UI_SET_KEYBIT as _, key as c_int) < 0 {
                     return Err(std::io::Error::last_os_error());
                 }
@@ -245,6 +246,15 @@ impl Drop for LinuxInjector {
 }
 
 impl TextInjector for LinuxInjector {
+    fn press_enter(&self) {
+        let mut uinput_lock = self.uinput_file.lock().unwrap();
+        if let Some(file) = uinput_lock.as_mut() {
+            // The target app must finish handling Ctrl+V before Enter arrives.
+            thread::sleep(Duration::from_millis(30));
+            Self::emit_key_click(file, KEY_ENTER);
+        }
+    }
+
     fn apply_diff(&self, backspaces: usize, new_suffix: &str) {
         let mut uinput_lock = self.uinput_file.lock().unwrap();
 

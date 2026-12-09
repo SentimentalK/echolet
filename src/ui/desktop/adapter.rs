@@ -88,6 +88,7 @@ pub struct DesktopPanelViewModel {
     pub current_language_label: String,
     pub language_options: Vec<DesktopLanguageOptionViewModel>,
     pub preload_on_startup: bool,
+    pub flush_auto_enter: bool,
     pub idle_unload_minutes: Option<u32>,
     pub idle_unload_label: String,
     pub history_enabled: bool,
@@ -292,6 +293,7 @@ impl DesktopPanelViewModel {
             current_language_label,
             language_options,
             preload_on_startup: state.preload_on_startup,
+            flush_auto_enter: state.flush_auto_enter,
             idle_unload_minutes: state.idle_unload_minutes,
             idle_unload_label,
             history_enabled: state.history_enabled,
@@ -366,6 +368,7 @@ impl SlintControlSurfaceAdapter {
         panel.set_is_listening(vm.is_listening);
         panel.set_listening_enabled(vm.listening_enabled);
         panel.set_preload_on_startup(vm.preload_on_startup);
+        panel.set_flush_auto_enter(vm.flush_auto_enter);
         panel.set_idle_unload_minutes(vm.idle_unload_minutes.map(|m| m as i32).unwrap_or(-1));
         panel.set_idle_unload_label(vm.idle_unload_label.as_str().into());
         panel.set_history_enabled(vm.history_enabled);
@@ -479,6 +482,7 @@ impl SlintControlSurfaceAdapter {
                 },
             ],
             preload_on_startup: true,
+            flush_auto_enter: false,
             idle_unload_minutes: Some(10),
             history_enabled: true,
             ..Default::default()

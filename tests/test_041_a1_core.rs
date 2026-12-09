@@ -92,14 +92,22 @@ impl Drop for EnvGuard {
     }
 }
 
-struct RecordingInjector(Arc<Mutex<Vec<(usize, String)>>>);
+struct RecordingInjector {
+    diffs: Arc<Mutex<Vec<(usize, String)>>>,
+    enters: Arc<Mutex<Vec<usize>>>,
+}
 
 impl TextInjector for RecordingInjector {
     fn apply_diff(&self, backspaces: usize, new_suffix: &str) {
-        self.0
+        self.diffs
             .lock()
             .unwrap()
             .push((backspaces, new_suffix.to_string()));
+    }
+
+    fn press_enter(&self) {
+        let count = self.diffs.lock().unwrap().len();
+        self.enters.lock().unwrap().push(count);
     }
 }
 
@@ -157,6 +165,7 @@ struct Harness {
     action_tx: Sender<AppAction>,
     txs: Arc<Mutex<Vec<Sender<AudioChunk>>>>,
     diffs: Arc<Mutex<Vec<(usize, String)>>>,
+    enters: Arc<Mutex<Vec<usize>>>,
     _listening: Arc<Mutex<Vec<bool>>>,
     applied_hotkeys: Arc<Mutex<Vec<Hotkeys>>>,
     clipboard_writes: Arc<Mutex<Vec<String>>>,
@@ -244,6 +253,7 @@ fn make_harness_with_failure(apply_fail: Option<String>) -> Harness {
 
     let (action_tx, action_rx) = unbounded::<AppAction>();
     let diffs = Arc::new(Mutex::new(Vec::new()));
+    let enters = Arc::new(Mutex::new(Vec::new()));
     let listening = Arc::new(Mutex::new(Vec::new()));
     let applied_hotkeys = Arc::new(Mutex::new(Vec::new()));
     let clipboard_writes = Arc::new(Mutex::new(Vec::new()));
@@ -255,7 +265,10 @@ fn make_harness_with_failure(apply_fail: Option<String>) -> Harness {
     }
 
     let platform = PlatformRuntime {
-        injector: Box::new(RecordingInjector(diffs.clone())),
+        injector: Box::new(RecordingInjector {
+            diffs: diffs.clone(),
+            enters: enters.clone(),
+        }),
         handle: Box::new(FakeHandle {
             listening: listening.clone(),
             applied_hotkeys: applied_hotkeys.clone(),
@@ -284,6 +297,7 @@ fn make_harness_with_failure(apply_fail: Option<String>) -> Harness {
         action_tx,
         txs,
         diffs,
+        enters,
         _listening: listening,
         applied_hotkeys,
         clipboard_writes,
@@ -897,5 +911,93 @@ fn r2_flush_clipboard_failure_keeps_buffer_without_injection() {
     assert!(h.diffs.lock().unwrap().is_empty());
     assert!(h.buffer_char_count() > 0);
     assert_eq!(h.buffer_char_count(), before);
+    assert_eq!(h.cues().last(), Some(&FeedbackCue::FlushError));
+}
+
+#[test]
+fn r1_flush_auto_enter_defaults_off_and_persists() {
+    let mut h = make_harness();
+    let guard = EnvGuard::new("flush-auto-enter");
+
+    assert!(!h.app.config.flush_auto_enter);
+    assert!(!h.view().flush_auto_enter);
+    assert!(!serde_json::from_str::<EcholetConfig>("{}")
+        .unwrap()
+        .flush_auto_enter);
+
+    h.dispatch(AppAction::SetFlushAutoEnter(true));
+
+    assert!(h.app.config.flush_auto_enter);
+    assert!(h.view().flush_auto_enter);
+    let disk = guard.read_config().expect("config must persist");
+    assert!(disk.contains("\"flush_auto_enter\": true"));
+    assert!(EcholetConfig::load_from(&guard.config_path()).flush_auto_enter);
+}
+
+#[test]
+fn r2_flush_auto_enter_sends_enter_after_injection() {
+    let mut h = make_harness();
+    h.app.config.flush_auto_enter = true;
+    toggle_buffer(&mut h);
+    h.feed_active(40);
+    h.dispatch(AppAction::StopListening);
+
+    flush(&mut h);
+
+    let writes = h.clipboard_writes();
+    assert_eq!(writes.len(), 1, "flush must write the clipboard exactly once");
+    assert!(
+        !writes[0].ends_with('\n'),
+        "clipboard text must stay verbatim without an appended newline"
+    );
+    let diffs = h.diffs.lock().unwrap().clone();
+    assert_eq!(diffs.len(), 1);
+    assert_eq!(diffs[0].1, writes[0]);
+    assert_eq!(*h.enters.lock().unwrap(), vec![1]);
+    assert_eq!(h.buffer_char_count(), 0);
+
+    flush(&mut h);
+    assert_eq!(
+        *h.enters.lock().unwrap(),
+        vec![1],
+        "an empty flush must not press Enter"
+    );
+}
+
+#[test]
+fn r2_flush_auto_enter_off_never_presses_enter() {
+    let mut h = make_harness();
+    toggle_buffer(&mut h);
+    h.feed_active(40);
+    h.dispatch(AppAction::StopListening);
+
+    flush(&mut h);
+
+    assert_eq!(h.clipboard_writes().len(), 1);
+    assert_eq!(h.diffs.lock().unwrap().len(), 1);
+    assert!(h.enters.lock().unwrap().is_empty());
+}
+
+#[test]
+fn r2_auto_enter_skipped_on_empty_and_clipboard_failure() {
+    let mut h = make_harness();
+    h.app.config.flush_auto_enter = true;
+
+    flush(&mut h);
+
+    assert!(h.clipboard_writes().is_empty());
+    assert!(h.diffs.lock().unwrap().is_empty());
+    assert!(h.enters.lock().unwrap().is_empty());
+
+    toggle_buffer(&mut h);
+    h.feed_active(40);
+    h.dispatch(AppAction::StopListening);
+    *h.clipboard_fail.lock().unwrap() = true;
+
+    flush(&mut h);
+
+    assert!(h.diffs.lock().unwrap().is_empty());
+    assert!(h.enters.lock().unwrap().is_empty());
+    assert!(h.buffer_char_count() > 0);
     assert_eq!(h.cues().last(), Some(&FeedbackCue::FlushError));
 }

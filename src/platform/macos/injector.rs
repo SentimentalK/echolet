@@ -25,6 +25,7 @@ const K_CG_HID_EVENT_TAP: CGEventTapLocation = 0;
 const K_CG_EVENT_FLAG_MASK_COMMAND: CGEventFlags = 0x00100000;
 const K_VK_DELETE: CGKeyCode = 0x33; // Backspace
 const K_VK_ANSI_V: CGKeyCode = 0x09; // 'V'
+const K_VK_RETURN: CGKeyCode = 0x24; // Return
 
 extern "C" {
     fn CGEventCreateKeyboardEvent(
@@ -101,6 +102,10 @@ impl MacInjector {
 }
 
 impl TextInjector for MacInjector {
+    fn press_enter(&self) {
+        let _ = self.cmd_tx.send(MacUiCommand::PressEnter);
+    }
+
     fn apply_diff(&self, backspaces: usize, new_suffix: &str) {
         let _ = self.cmd_tx.send(MacUiCommand::InjectDiff {
             backspaces,
@@ -266,6 +271,27 @@ fn activate_last_app() {
         ];
         if app != nil {
             let _: bool = msg_send![app, activateWithOptions: NS_APPLICATION_ACTIVATE_IGNORING_OTHER_APPS];
+        }
+    }
+}
+
+/// Executes a single Return key press on the main thread.
+pub fn execute_press_enter() {
+    if !is_accessibility_trusted() {
+        return;
+    }
+
+    unsafe {
+        let down = CGEventCreateKeyboardEvent(std::ptr::null_mut(), K_VK_RETURN, true);
+        if down.is_null() {
+            return;
+        }
+        let up = CGEventCreateKeyboardEvent(std::ptr::null_mut(), K_VK_RETURN, false);
+        CGEventPost(K_CG_HID_EVENT_TAP, down);
+        CFRelease(down as *const c_void);
+        if !up.is_null() {
+            CGEventPost(K_CG_HID_EVENT_TAP, up);
+            CFRelease(up as *const c_void);
         }
     }
 }

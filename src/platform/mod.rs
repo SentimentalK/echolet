@@ -12,6 +12,7 @@ pub use view::{
 
 pub trait TextInjector: Send + Sync {
     fn apply_diff(&self, backspaces: usize, new_suffix: &str);
+    fn press_enter(&self) {}
 }
 
 pub trait PlatformHandle: Send + Sync {

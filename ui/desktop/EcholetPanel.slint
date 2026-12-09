@@ -50,6 +50,7 @@ export component EcholetPanel inherits Window {
     in property <string> current_language_label: "Auto";
     in property <[SlintLanguageOptionData]> language_options: [];
     in property <bool> preload_on_startup: false;
+    in property <bool> flush_auto_enter: false;
     in property <int> idle_unload_minutes: 10;
     in property <string> idle_unload_label: "10 minutes";
     in property <bool> history_enabled: false;
@@ -70,6 +71,7 @@ export component EcholetPanel inherits Window {
     callback model_action_clicked(string);
     callback language_selected(string, string);
     callback set_preload_startup(bool);
+    callback flush_auto_enter_toggled(bool);
     callback set_idle_unload(int);
     callback set_history_enabled(bool);
     callback open_history_folder();
@@ -601,6 +603,17 @@ export component EcholetPanel inherits Window {
                                         padding-top: 6px;
                                         padding-bottom: 10px;
                                         spacing: 6px;
+
+                                        SettingToggle {
+                                            title: "Auto-send (Enter) after flush";
+                                            subtitle: "Press Enter after flushing the background buffer";
+                                            checked: root.flush_auto_enter;
+                                            toggled(checked) => {
+                                                root.flush_auto_enter_toggled(checked);
+                                            }
+                                        }
+
+                                        Divider { }
 
                                         SettingToggle {
                                             title: "Faster First Dictation";

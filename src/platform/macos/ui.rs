@@ -5,7 +5,7 @@ use crate::hotkey::Hotkeys;
 use crate::paths;
 use crate::platform::macos::hotkey;
 use crate::platform::macos::injector::{
-    execute_diff, remember_frontmost_app, warn_if_accessibility_missing,
+    execute_diff, execute_press_enter, remember_frontmost_app, warn_if_accessibility_missing,
 };
 use crate::platform::{PlatformHandle, PlatformView};
 use crate::ui::control_surface::{ControlSurfaceState, RuntimeState};
@@ -39,6 +39,7 @@ pub enum MacUiCommand {
     UpdateControlSurface(ControlSurfaceState),
     UpdateHistoryState(bool),
     InjectDiff { backspaces: usize, suffix: String },
+    PressEnter,
     OpenHistoryFolder(PathBuf),
     Shutdown,
     TogglePanel,
@@ -364,6 +365,7 @@ impl MacUi {
             MacUiCommand::InjectDiff { backspaces, suffix } => {
                 execute_diff(backspaces, &suffix);
             }
+            MacUiCommand::PressEnter => execute_press_enter(),
             MacUiCommand::OpenHistoryFolder(path) => {
                 let _ = Command::new("open").arg(&path).spawn();
             }
