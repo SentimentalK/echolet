@@ -572,6 +572,34 @@ fn r3_feedback_cues_are_distinct() {
         }
     }
 
+    let single = [
+        FeedbackCue::RealtimeStart,
+        FeedbackCue::RealtimeStop,
+        FeedbackCue::BufferStart,
+        FeedbackCue::BufferStop,
+        FeedbackCue::FlushWritten,
+        FeedbackCue::FlushEmpty,
+    ];
+    for cue in single.iter() {
+        assert_eq!(
+            cue_tones(*cue).len(),
+            1,
+            "cue {:?} must be a single tone",
+            cue
+        );
+    }
+    for (i, a) in single.iter().enumerate() {
+        for b in &single[i + 1..] {
+            assert_ne!(
+                cue_tones(*a)[0].freq_hz,
+                cue_tones(*b)[0].freq_hz,
+                "cue {:?} and {:?} must have distinct frequencies",
+                a,
+                b
+            );
+        }
+    }
+
     let mut h = make_harness();
     h.cues.lock().unwrap().clear();
 
