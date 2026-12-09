@@ -352,7 +352,7 @@ impl fmt::Display for HotkeyError {
             HotkeyError::MissingKey => write!(f, "Add a key to the hotkey"),
             HotkeyError::ModifierOnly => write!(f, "Add a key, not just modifiers"),
             HotkeyError::BareKey => {
-                write!(f, "Add a modifier, or use an F key or numpad digit")
+                write!(f, "Add a modifier, or use an F key or numpad key")
             }
             HotkeyError::Conflict { first, .. } => {
                 write!(f, "Already assigned to {}", first.label())
