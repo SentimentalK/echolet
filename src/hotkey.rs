@@ -118,11 +118,44 @@ impl NamedKey {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NumpadOperator {
+    Multiply,
+    Divide,
+    Add,
+    Subtract,
+    Decimal,
+}
+
+impl NumpadOperator {
+    pub fn canonical_name(self) -> &'static str {
+        match self {
+            NumpadOperator::Multiply => "NumpadMultiply",
+            NumpadOperator::Divide => "NumpadDivide",
+            NumpadOperator::Add => "NumpadAdd",
+            NumpadOperator::Subtract => "NumpadSubtract",
+            NumpadOperator::Decimal => "NumpadDecimal",
+        }
+    }
+
+    pub fn parse(input: &str) -> Option<Self> {
+        match input.to_ascii_lowercase().as_str() {
+            "numpadmultiply" | "kp_multiply" => Some(NumpadOperator::Multiply),
+            "numpaddivide" | "kp_divide" => Some(NumpadOperator::Divide),
+            "numpadadd" | "kp_add" => Some(NumpadOperator::Add),
+            "numpadsubtract" | "kp_subtract" => Some(NumpadOperator::Subtract),
+            "numpaddecimal" | "kp_decimal" => Some(NumpadOperator::Decimal),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum HotkeyKey {
     Function(u8),
     Char(char),
     Digit { digit: u8, numpad: bool },
     Named(NamedKey),
+    NumpadOperator(NumpadOperator),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -167,7 +200,7 @@ impl HotkeySpec {
 
         if modifiers.is_empty() {
             match key {
-                HotkeyKey::Function(_) | HotkeyKey::Named(_) => {}
+                HotkeyKey::Function(_) | HotkeyKey::Named(_) | HotkeyKey::NumpadOperator(_) => {}
                 HotkeyKey::Digit { numpad: true, .. } => {}
                 HotkeyKey::Char(_) | HotkeyKey::Digit { numpad: false, .. } => {
                     return Err(HotkeyError::BareKey)
@@ -204,6 +237,7 @@ impl HotkeySpec {
                 numpad: true,
             } => format!("Numpad{digit}"),
             HotkeyKey::Named(named) => named.canonical_name().to_string(),
+            HotkeyKey::NumpadOperator(operator) => operator.canonical_name().to_string(),
         });
         parts.join("+")
     }
@@ -246,6 +280,10 @@ fn parse_key(token: &str) -> Option<HotkeyKey> {
                 return Some(HotkeyKey::Function(number));
             }
         }
+    }
+
+    if let Some(operator) = NumpadOperator::parse(token) {
+        return Some(HotkeyKey::NumpadOperator(operator));
     }
 
     for prefix in ["numpad", "kp_"] {
@@ -314,7 +352,7 @@ impl fmt::Display for HotkeyError {
             HotkeyError::MissingKey => write!(f, "Add a key to the hotkey"),
             HotkeyError::ModifierOnly => write!(f, "Add a key, not just modifiers"),
             HotkeyError::BareKey => {
-                write!(f, "Add a modifier, or use an F key or numpad digit")
+                write!(f, "Add a modifier, or use an F key or numpad key")
             }
             HotkeyError::Conflict { first, .. } => {
                 write!(f, "Already assigned to {}", first.label())

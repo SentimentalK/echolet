@@ -211,44 +211,61 @@ export component EcholetPanel inherits Window {
                     root.awaiting_digit = true;
                     return accept;
                 }
-                if (event.text == Key.Exclamation || event.text == Key.At
-                    || event.text == Key.Hash || event.text == Key.Dollar
-                    || event.text == Key.Percent || event.text == Key.Circumflex
-                    || event.text == Key.Ampersand || event.text == Key.Asterisk
-                    || event.text == Key.OpenParen || event.text == Key.CloseParen) {
-                    root.pending_mods = modifier_prefix(event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta);
-                    if (event.text == Key.Exclamation) {
-                        root.pending_digit_key = "1";
-                        root.pending_digit = 1;
-                    } else if (event.text == Key.At) {
-                        root.pending_digit_key = "2";
-                        root.pending_digit = 2;
-                    } else if (event.text == Key.Hash) {
-                        root.pending_digit_key = "3";
-                        root.pending_digit = 3;
-                    } else if (event.text == Key.Dollar) {
-                        root.pending_digit_key = "4";
-                        root.pending_digit = 4;
-                    } else if (event.text == Key.Percent) {
-                        root.pending_digit_key = "5";
-                        root.pending_digit = 5;
-                    } else if (event.text == Key.Circumflex) {
-                        root.pending_digit_key = "6";
-                        root.pending_digit = 6;
-                    } else if (event.text == Key.Ampersand) {
-                        root.pending_digit_key = "7";
-                        root.pending_digit = 7;
-                    } else if (event.text == Key.Asterisk) {
-                        root.pending_digit_key = "8";
-                        root.pending_digit = 8;
-                    } else if (event.text == Key.OpenParen) {
-                        root.pending_digit_key = "9";
-                        root.pending_digit = 9;
-                    } else {
-                        root.pending_digit_key = "0";
-                        root.pending_digit = 0;
+                if (event.modifiers.shift) {
+                    if (event.text == Key.Exclamation || event.text == Key.At
+                        || event.text == Key.Hash || event.text == Key.Dollar
+                        || event.text == Key.Percent || event.text == Key.Circumflex
+                        || event.text == Key.Ampersand || event.text == Key.Asterisk
+                        || event.text == Key.OpenParen || event.text == Key.CloseParen) {
+                        root.pending_mods = modifier_prefix(event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta);
+                        if (event.text == Key.Exclamation) {
+                            root.pending_digit_key = "1";
+                            root.pending_digit = 1;
+                        } else if (event.text == Key.At) {
+                            root.pending_digit_key = "2";
+                            root.pending_digit = 2;
+                        } else if (event.text == Key.Hash) {
+                            root.pending_digit_key = "3";
+                            root.pending_digit = 3;
+                        } else if (event.text == Key.Dollar) {
+                            root.pending_digit_key = "4";
+                            root.pending_digit = 4;
+                        } else if (event.text == Key.Percent) {
+                            root.pending_digit_key = "5";
+                            root.pending_digit = 5;
+                        } else if (event.text == Key.Circumflex) {
+                            root.pending_digit_key = "6";
+                            root.pending_digit = 6;
+                        } else if (event.text == Key.Ampersand) {
+                            root.pending_digit_key = "7";
+                            root.pending_digit = 7;
+                        } else if (event.text == Key.Asterisk) {
+                            root.pending_digit_key = "8";
+                            root.pending_digit = 8;
+                        } else if (event.text == Key.OpenParen) {
+                            root.pending_digit_key = "9";
+                            root.pending_digit = 9;
+                        } else {
+                            root.pending_digit_key = "0";
+                            root.pending_digit = 0;
+                        }
+                        root.awaiting_digit = true;
+                        return accept;
                     }
-                    root.awaiting_digit = true;
+                }
+                let numpad_operator = event.text == Key.Asterisk ? "NumpadMultiply"
+                    : event.text == Key.Slash ? "NumpadDivide"
+                    : event.text == Key.Plus ? "NumpadAdd"
+                    : event.text == Key.HyphenMinus ? "NumpadSubtract"
+                    : event.text == Key.Period ? "NumpadDecimal"
+                    : "";
+                if (numpad_operator != "") {
+                    root.hotkey_capture(root.recording_action, modifier_prefix(event.modifiers.control, event.modifiers.alt, event.modifiers.shift, event.modifiers.meta) + numpad_operator);
+                    root.recording_action = "";
+                    root.awaiting_digit = false;
+                    root.pending_mods = "";
+                    root.pending_digit_key = "";
+                    root.pending_digit = -1;
                     return accept;
                 }
                 let token = key_token(event.text);
