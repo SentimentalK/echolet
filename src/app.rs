@@ -853,6 +853,9 @@ impl App {
                 Ok(()) => {
                     self.buffer.clear();
                     self.platform.injector.apply_diff(0, &text);
+                    if self.config.flush_auto_enter {
+                        self.platform.injector.press_enter();
+                    }
                     self.feedback.play(FeedbackCue::FlushWritten);
                 }
                 Err(e) => {
@@ -1441,6 +1444,15 @@ impl App {
                 let _ = self.config.save();
                 println!(
                     "[Config] Preload on startup set to {}",
+                    if enabled { "ON" } else { "OFF" }
+                );
+                self.notify_models();
+            }
+            AppAction::SetFlushAutoEnter(enabled) => {
+                self.config.flush_auto_enter = enabled;
+                let _ = self.config.save();
+                println!(
+                    "[Config] Flush auto-enter set to {}",
                     if enabled { "ON" } else { "OFF" }
                 );
                 self.notify_models();

@@ -438,3 +438,93 @@ fn r1_panel_shifted_asterisk_still_selects_digit() {
     assert_eq!(panel.get_pending_digit(), 8);
     assert!(rx.try_recv().is_err(), "digit capture must wait for the choice");
 }
+
+#[cfg_attr(target_os = "macos", ignore = "macOS requires the main thread for a Slint window")]
+#[test]
+fn r3_panel_flush_auto_enter_toggle_round_trips() {
+    let (mut runtime, rx) = init_runtime();
+
+    let mut state = SlintControlSurfaceAdapter::create_spike_fixture();
+    state.flush_auto_enter = true;
+    runtime.update_state(state);
+    let panel = runtime.ensure_panel().expect("panel initializes");
+    assert!(panel.get_flush_auto_enter());
+
+    panel.invoke_flush_auto_enter_toggled(false);
+    assert_eq!(
+        rx.try_recv().expect("auto-enter toggle action"),
+        AppAction::SetFlushAutoEnter(false)
+    );
+}
+
+#[cfg_attr(target_os = "macos", ignore = "macOS requires the main thread for a Slint window")]
+#[test]
+fn panel_flush_auto_enter_snapshot_when_requested() {
+    let Ok(path) = std::env::var("ECHOLET_FLUSH_AUTO_ENTER_SNAPSHOT") else {
+        return;
+    };
+    if path.trim().is_empty() {
+        return;
+    }
+
+    std::thread::Builder::new()
+        .name("panel-flush-auto-enter-snapshot".to_string())
+        .spawn(move || render_flush_auto_enter_snapshot(&path))
+        .expect("snapshot thread spawns")
+        .join()
+        .expect("snapshot thread succeeds");
+}
+
+fn render_flush_auto_enter_snapshot(path: &str) {
+    let backend = i_slint_backend_testing::TestingBackend::new(
+        i_slint_backend_testing::TestingBackendOptions {
+            mock_time: true,
+            threading: true,
+            renderer_name: Some("software".into()),
+        },
+    );
+    slint::platform::set_platform(Box::new(backend)).expect("snapshot platform");
+
+    let (tx, _rx) = crossbeam_channel::unbounded::<AppAction>();
+    let (_handle, init) = DesktopPanelRuntime::init(tx);
+    let mut runtime = DesktopPanelRuntime::from_init(init);
+    let panel = runtime.ensure_panel().expect("panel initializes");
+    panel.show().expect("panel shows");
+
+    let mut state = SlintControlSurfaceAdapter::create_spike_fixture();
+    state.model_groups.truncate(1);
+    state.model_groups[0].models.truncate(1);
+    state.flush_auto_enter = true;
+    state.buffer_char_count = 42;
+    state.buffer_capturing = false;
+    let vm = DesktopPanelViewModel::from_control_surface(&state);
+    SlintControlSurfaceAdapter::apply_to_panel(panel, &vm);
+    panel
+        .window()
+        .set_size(slint::LogicalSize::new(416.0, 780.0));
+    slint::platform::update_timers_and_animations();
+
+    let snapshot = panel.window().take_snapshot().expect("snapshot renders");
+    let width = snapshot.width();
+    let height = snapshot.height();
+
+    let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
+    for pixel in snapshot.as_slice() {
+        rgba.extend_from_slice(&[pixel.r, pixel.g, pixel.b, pixel.a]);
+    }
+
+    let path = Path::new(path);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).expect("snapshot directory");
+    }
+    {
+        let file = fs::File::create(path).expect("snapshot file");
+        let mut encoder = png::Encoder::new(file, width, height);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder.write_header().expect("png header");
+        writer.write_image_data(&rgba).expect("png data");
+    }
+
+    println!("panel snapshot: {} ({width}x{height})", path.display());
+}

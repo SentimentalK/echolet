@@ -2,7 +2,7 @@ use crate::platform::TextInjector;
 use std::mem::size_of;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP,
-    KEYEVENTF_UNICODE, VK_BACK,
+    KEYEVENTF_UNICODE, VK_BACK, VK_RETURN,
 };
 
 pub struct WindowsInjector;
@@ -20,6 +20,43 @@ impl Default for WindowsInjector {
 }
 
 impl TextInjector for WindowsInjector {
+    fn press_enter(&self) {
+        let mut inputs = [
+            INPUT {
+                r#type: INPUT_KEYBOARD,
+                Anonymous: INPUT_0 {
+                    ki: KEYBDINPUT {
+                        wVk: VK_RETURN,
+                        wScan: 0,
+                        dwFlags: 0,
+                        time: 0,
+                        dwExtraInfo: 0,
+                    },
+                },
+            },
+            INPUT {
+                r#type: INPUT_KEYBOARD,
+                Anonymous: INPUT_0 {
+                    ki: KEYBDINPUT {
+                        wVk: VK_RETURN,
+                        wScan: 0,
+                        dwFlags: KEYEVENTF_KEYUP,
+                        time: 0,
+                        dwExtraInfo: 0,
+                    },
+                },
+            },
+        ];
+
+        unsafe {
+            SendInput(
+                inputs.len() as u32,
+                inputs.as_mut_ptr(),
+                size_of::<INPUT>() as i32,
+            );
+        }
+    }
+
     fn apply_diff(&self, backspaces: usize, new_suffix: &str) {
         let utf16_chars: Vec<u16> = new_suffix.encode_utf16().collect();
         let total_events = (backspaces * 2) + (utf16_chars.len() * 2);

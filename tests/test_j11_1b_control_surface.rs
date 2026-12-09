@@ -452,6 +452,10 @@ fn test_g_action_mapping_deterministic_and_unique() {
             AppAction::SetPreloadModelOnStartup(true),
         ),
         (
+            SurfaceAction::SetFlushAutoEnter(true),
+            AppAction::SetFlushAutoEnter(true),
+        ),
+        (
             SurfaceAction::SetModelIdleUnloadMinutes(Some(30)),
             AppAction::SetModelIdleUnloadMinutes(Some(30)),
         ),

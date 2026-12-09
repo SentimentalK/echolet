@@ -22,6 +22,8 @@ pub struct EcholetConfig {
     #[serde(default)]
     pub model_language_preferences: BTreeMap<String, String>,
     #[serde(default)]
+    pub flush_auto_enter: bool,
+    #[serde(default)]
     pub hotkeys: HotkeyConfig,
 }
 
@@ -87,6 +89,7 @@ impl Default for EcholetConfig {
             preload_model_on_startup: default_preload_model_on_startup(),
             model_idle_unload_minutes: default_model_idle_unload_minutes(),
             model_language_preferences: BTreeMap::new(),
+            flush_auto_enter: false,
             hotkeys: HotkeyConfig::default(),
         }
     }
@@ -246,6 +249,7 @@ mod tests {
             preload_model_on_startup: false,
             model_idle_unload_minutes: Some(0),
             model_language_preferences: BTreeMap::new(),
+            flush_auto_enter: false,
             hotkeys: HotkeyConfig::default(),
         };
         let s1 = serde_json::to_string(&c1).unwrap();
@@ -259,6 +263,7 @@ mod tests {
             preload_model_on_startup: true,
             model_idle_unload_minutes: Some(10),
             model_language_preferences: BTreeMap::new(),
+            flush_auto_enter: false,
             hotkeys: HotkeyConfig::default(),
         };
         let s2 = serde_json::to_string(&c2).unwrap();
@@ -272,6 +277,7 @@ mod tests {
             preload_model_on_startup: false,
             model_idle_unload_minutes: None,
             model_language_preferences: BTreeMap::new(),
+            flush_auto_enter: false,
             hotkeys: HotkeyConfig::default(),
         };
         let s3 = serde_json::to_string(&c3).unwrap();
@@ -286,6 +292,7 @@ mod tests {
             preload_model_on_startup: true,
             model_idle_unload_minutes: Some(30),
             model_language_preferences: BTreeMap::new(),
+            flush_auto_enter: false,
             hotkeys: HotkeyConfig::default(),
         };
         let s4 = serde_json::to_string(&c4).unwrap();

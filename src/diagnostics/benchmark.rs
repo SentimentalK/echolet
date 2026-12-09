@@ -213,6 +213,7 @@ fn measure_f10_latency() -> Result<F10LatencyResult, Box<dyn std::error::Error>>
         preload_model_on_startup: false,
         model_idle_unload_minutes: None,
         model_language_preferences: Default::default(),
+        flush_auto_enter: false,
         hotkeys: Default::default(),
     };
 

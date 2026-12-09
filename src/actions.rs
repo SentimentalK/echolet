@@ -28,6 +28,7 @@ pub enum AppAction {
         locale: Option<String>,
     },
     SetPreloadModelOnStartup(bool),
+    SetFlushAutoEnter(bool),
     /// `None` means "Never"; `Some(0)` means "Immediate".
     SetModelIdleUnloadMinutes(Option<u32>),
     SetHistoryEnabled(bool),

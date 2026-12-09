@@ -110,6 +110,7 @@ pub enum SurfaceAction {
         locale: Option<String>,
     },
     SetPreloadModelOnStartup(bool),
+    SetFlushAutoEnter(bool),
     SetModelIdleUnloadMinutes(Option<u32>),
     SetHistoryEnabled(bool),
     ToggleHistory,
@@ -137,6 +138,7 @@ impl From<SurfaceAction> for AppAction {
             SurfaceAction::SetPreloadModelOnStartup(val) => {
                 AppAction::SetPreloadModelOnStartup(val)
             }
+            SurfaceAction::SetFlushAutoEnter(val) => AppAction::SetFlushAutoEnter(val),
             SurfaceAction::SetModelIdleUnloadMinutes(val) => {
                 AppAction::SetModelIdleUnloadMinutes(val)
             }
@@ -446,6 +448,8 @@ pub struct ControlSurfaceState {
     pub runtime_state: RuntimeState,
     pub model_groups: Vec<ModelGroupPresentation>,
     pub preload_on_startup: bool,
+    #[serde(default)]
+    pub flush_auto_enter: bool,
     pub idle_unload_minutes: Option<u32>,
     pub history_enabled: bool,
     #[serde(default)]
@@ -464,6 +468,7 @@ impl Default for ControlSurfaceState {
             runtime_state: RuntimeState::NoModel,
             model_groups: Vec::new(),
             preload_on_startup: false,
+            flush_auto_enter: false,
             idle_unload_minutes: Some(10),
             history_enabled: false,
             hotkeys: Vec::new(),
@@ -677,6 +682,7 @@ pub fn build_control_surface_state(
         runtime_state,
         model_groups: groups,
         preload_on_startup: config.preload_model_on_startup,
+        flush_auto_enter: config.flush_auto_enter,
         idle_unload_minutes: config.model_idle_unload_minutes,
         history_enabled,
         hotkeys: Vec::new(),
